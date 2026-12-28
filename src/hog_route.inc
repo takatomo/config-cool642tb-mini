@@ -54,6 +54,8 @@ static const struct {
 };
 
 #define ROUTE_DEPTH 64
+#define ROUTE_RETRIES 4
+#define KEYBOARD_BUSY_RETRIES 12
 struct report_route {
     struct k_work_delayable work;
     struct bt_conn *conn; /* キューが空になるまで参照を1個保持 */
@@ -153,13 +155,10 @@ static uint8_t relative_kind(const struct zmk_hid_mouse_report_body *body) {
 
 static bool fits_axis(int32_t v) { return v >= -32767 && v <= 32767; }
 
-static bool combine_motion(struct report_route *r, const struct zmk_hid_mouse_report_body *body,
-                           uint8_t mods, uint8_t relative) {
-    if (!relative || r->count < 8) {
-        return false;
-    }
-    struct packet *last = &r->ring[(r->head + r->count - 1) % ROUTE_DEPTH];
-    if (last->kind != MOUSE_REPORT || last->relative != relative || last->expected_mods != mods ||
+static bool merge_motion(struct packet *last, const struct zmk_hid_mouse_report_body *body,
+                         uint8_t mods, uint8_t relative) {
+    if (!relative || last->kind != MOUSE_REPORT || last->relative != relative ||
+        last->expected_mods != mods ||
         last->body.mouse.buttons != body->buttons) {
         return false;
     }
@@ -176,6 +175,27 @@ static bool combine_motion(struct report_route *r, const struct zmk_hid_mouse_re
     prev->d_scroll_x = sx;
     prev->d_scroll_y = sy;
     return true;
+}
+
+/* Normally leave the first few samples as separate reports. If the queue
+ * fills up later, recover that capacity before dropping a single key.
+ * The head might be inside bt_gatt_notify_cb; leave it entirely alone.
+ * Forward compaction is safe even when the ring wraps. Held under route_lock. */
+static void compact_motion(struct report_route *r) {
+    uint8_t keep = 1;
+    for (int i = 1; i < r->count; i++) {
+        struct packet *p = &r->ring[(r->head + i) % ROUTE_DEPTH];
+        if (keep > 1 && p->kind == MOUSE_REPORT &&
+            merge_motion(&r->ring[(r->head + keep - 1) % ROUTE_DEPTH],
+                         &p->body.mouse, p->expected_mods, p->relative)) {
+            continue;
+        }
+        if (keep != i) {
+            r->ring[(r->head + keep) % ROUTE_DEPTH] = *p;
+        }
+        keep++;
+    }
+    r->count = keep;
 }
 
 static int schedule_route(struct report_route *r, int delay_ms) {
@@ -266,6 +286,12 @@ static void flush_reports(struct k_work *work) {
          * 押下がある間は、解放の再試行を優先する。 */
         bool unsupported = err == -EINVAL && msg.kind != KEYBOARD_REPORT &&
                            !(r->held & BIT(msg.kind));
+        /* A busy controller can refuse several consecutive notifications.
+         * Preserve the entire keystroke sequence during brief pressure, but
+         * never move it to another connection or retry an invalid packet
+         * indefinitely. Auxiliary failures still yield to other classes. */
+        bool busy_keyboard = msg.kind == KEYBOARD_REPORT && (err == -ENOMEM || err == -EAGAIN);
+        uint8_t limit = busy_keyboard ? KEYBOARD_BUSY_RETRIES : ROUTE_RETRIES;
         if (!err || unsupported) {
             if (!err) {
                 r->held = update_held(r->held, msg.kind, &msg.body);
@@ -289,15 +315,15 @@ static void flush_reports(struct k_work *work) {
             }
             delay = r->count == 1 ? 250 : (r->recovering & BIT(r->ring[r->head].kind)) ? 40 : 0;
         } else {
-            if (r->failures < 4) {
+            if (r->failures < limit) {
                 r->failures++;
             }
-            delay = r->failures >= 4 ? 250 : 10;
+            delay = r->failures >= limit ? 250 : r->failures >= ROUTE_RETRIES ? 30 : 10;
         }
-        if (!r->overflowing && r->failures >= 4 && msg.kind != KEYBOARD_REPORT) {
+        if (!r->overflowing && r->failures >= limit && msg.kind != KEYBOARD_REPORT) {
             recover_auxiliary(r, msg.kind);
             delay = r->count == 1 && (r->recovering & BIT(r->ring[r->head].kind)) ? 250 : 0;
-        } else if (r->overflowing || r->failures >= 4) {
+        } else if (r->overflowing || r->failures >= limit) {
             recover_releases(r);
             if (r->count > 1) {
                 delay = 10;
@@ -352,11 +378,15 @@ static int enqueue_report(uint8_t kind, const void *body) {
         /* Include physical modifiers even when a new endpoint just cleared the report. */
         mods = zmk_hid_get_keyboard_report()->body.modifiers | zmk_hid_get_explicit_mods();
         relative = relative_kind(body);
-        if (!r->overflowing && combine_motion(r, body, mods, relative)) {
+        if (!r->overflowing && r->count >= 8 &&
+            merge_motion(&r->ring[(r->head + r->count - 1) % ROUTE_DEPTH], body, mods, relative)) {
             k_spin_unlock(&route_lock, key);
             bt_conn_unref(conn);
             return 0;
         }
+    }
+    if (!r->overflowing && r->count == ROUTE_DEPTH) {
+        compact_motion(r);
     }
     if (r->overflowing || r->count == ROUTE_DEPTH) {
         r->overflowing = true;

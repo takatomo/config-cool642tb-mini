@@ -136,7 +136,7 @@ int main(void){
     for(int kind=0;kind<3;kind++){
         selected_profile=3;count=0;enqueue(kind,1);drain(3);enqueue(kind,0);
         send_err=-ENOMEM;
-        for(int i=0;i<8;i++)pump(3);
+        for(int i=0;i<KEYBOARD_BUSY_RETRIES+2;i++)pump(3);
         assert(routes[3].count==1 && scheduled_delay==250);
         send_err=0;drain(3);
         assert(count==2 && value[1]==0 && delivered[1]==3);
@@ -145,7 +145,7 @@ int main(void){
         // 再試行を待つ途中で切断し、同一アドレスの別接続枠に接続。
         count=0;enqueue(kind,1);drain(3);enqueue(kind,0);
         send_err=-ENOMEM;
-        for(int i=0;i<4;i++)pump(3);
+        for(int i=0;i<(kind==0 ? KEYBOARD_BUSY_RETRIES : ROUTE_RETRIES);i++)pump(3);
         assert(scheduled_delay==250);
         peers[3].state=0;
         personal_routes_disconnected(&peers[3]);
@@ -272,6 +272,41 @@ int main(void){
         assert(!zmk_hog_send_mouse_report(&m) && r->count==15);
         enqueue(2,0);drain(3);
         assert(!r->held && count==16);released();
+    }
+    // Short keyboard resource pressure must not discard the held modifier.
+    for (int code=0;code<2;code++) {
+        for (int n=4;n<KEYBOARD_BUSY_RETRIES;n++) {
+            count=0;enqueue(0,2);enqueue(0,3);enqueue(0,2);
+            send_err=code ? -EAGAIN : -ENOMEM;
+            for(int i=0;i<n;i++)pump(3);
+            assert(routes[3].count==3 && scheduled_delay==30);
+            send_err=0;enqueue(0,6);enqueue(0,2);enqueue(0,0);drain(3);
+            assert(count==6 && value[0]==2 && value[1]==3 && value[2]==2 &&
+                   value[3]==6 && value[4]==2 && value[5]==0);
+            released();
+        }
+    }
+    // Near saturation compact the first buffered motion too, at every wrap.
+    for(int head=0;head<ROUTE_DEPTH;head++) {
+        struct report_route *r=&routes[3];
+        assert(!r->count && !r->held);
+        count=0;r->head=head;
+        struct zmk_hid_mouse_report_body m={.d_x=1,.d_y=-2};
+        for(int j=0;j<8;j++)assert(!zmk_hog_send_mouse_report(&m));
+        for(int j=0;j<26;j++){enqueue(0,4);enqueue(0,0);}
+        enqueue(0,2);enqueue(0,3);enqueue(0,2);enqueue(0,6);
+        assert(r->count==64);
+        enqueue(0,2);enqueue(0,0);
+        assert(r->count==60 && r->head==head && r->ring[head].body.mouse.d_x==1);
+        struct packet *p=&r->ring[(head+1)%ROUTE_DEPTH];
+        assert(p->body.mouse.d_x==7 && p->body.mouse.d_y==-14);
+        drain(3);
+        assert(count==60 && !r->held && !r->wait_key_up);
+        assert(attribute[0]==13 && attribute[1]==13);
+        for (int j=2;j<54;j++)assert(attribute[j]==5 && value[j]==(j%2 ? 0 : 4));
+        assert(value[54]==2 && value[55]==3 && value[56]==2 &&
+               value[57]==6 && value[58]==2 && value[59]==0);
+        released();
     }
     assert(security_calls==2);
     selected_transport=ZMK_TRANSPORT_USB;
