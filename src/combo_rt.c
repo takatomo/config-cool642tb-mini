@@ -413,9 +413,16 @@ static void deactivate_combo(int active_combo_index) {
     active_combos[active_combo_count].combo_idx = UINT16_MAX;
 }
 
-static bool release_combo_key(int32_t position, int64_t timestamp) {
+static bool release_combo_key(int32_t position, int64_t timestamp, bool pointer_only) {
     for (int combo_idx = 0; combo_idx < active_combo_count; combo_idx++) {
         struct active_combo *active_combo = &active_combos[combo_idx];
+        if (pointer_only) {
+            const char *name = combos[active_combo->combo_idx].behavior_name;
+            if (strcmp(name, "mouse_key_press") && strcmp(name, "double_click") &&
+                strcmp(name, "mouse_scroll")) {
+                continue;
+            }
+        }
 
         bool key_released = false;
         bool all_keys_pressed = active_combo->key_positions_pressed_count ==
@@ -475,15 +482,26 @@ static void update_timeout_task(void) {
 }
 
 static int position_state_down(const zmk_event_t *ev, struct zmk_position_state_changed *data) {
-    int num_candidates;
+    int num_candidates = 0;
+#if defined(TAKATOMO_INPUT_ORDER)
+    personal_interrupt_backspace(data->position, data->timestamp);
+#endif
+    if (pressed_keys_count) {
+        filter_timed_out_candidates(data->timestamp);
+        num_candidates = filter_candidates(data->position);
+        /* A complete pair (e.g. I+P) can still be awaiting a third key.
+         * If this press rules that out, finish the pair *before* storing
+         * the new key. J is then eligible to start J+K, not a stray J. */
+        if (!num_candidates && fully_pressed_combo != INT16_MAX &&
+            pressed_keys_count == combos[fully_pressed_combo].key_position_len) {
+            cleanup();
+        }
+    }
     if (!pressed_keys_count) {
         num_candidates = setup_candidates_for_first_keypress(data->position, data->timestamp);
         if (num_candidates == 0) {
             return ZMK_EV_EVENT_BUBBLE;
         }
-    } else {
-        filter_timed_out_candidates(data->timestamp);
-        num_candidates = filter_candidates(data->position);
     }
 
     int ret = capture_pressed_key(data);
@@ -515,8 +533,19 @@ static int position_state_down(const zmk_event_t *ev, struct zmk_position_state_
 }
 
 static int position_state_up(const zmk_event_t *ev, struct zmk_position_state_changed *data) {
+#if defined(TAKATOMO_INPUT_ORDER)
+    /* An earlier Q/C release can send Eisu and clear the modifier mask.
+     * End Windows Ctrl+H first, so a held Backspace cannot gain Ctrl. */
+    personal_interrupt_backspace(data->position, data->timestamp);
+#endif
+    /* Releasing a plain pointer chord must not break a newly forming pair.
+     * A modifier or layer release must still flush the previous key first. */
+    if (pressed_keys_count == 1 && active_combo_count &&
+        release_combo_key(data->position, data->timestamp, true)) {
+        return ZMK_EV_EVENT_HANDLED;
+    }
     int released_keys = cleanup();
-    if (release_combo_key(data->position, data->timestamp)) {
+    if (release_combo_key(data->position, data->timestamp, false)) {
         return ZMK_EV_EVENT_HANDLED;
     }
     if (released_keys > 1) {

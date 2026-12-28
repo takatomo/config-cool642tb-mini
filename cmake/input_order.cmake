@@ -1,5 +1,10 @@
 # Apply only to exact, pinned ZMK sources. Never modify the west checkout.
 function(takatomo_input_order)
+  file(SHA256 "${ZEPHYR_BASE}/subsys/input/input.c" input_core_sha)
+  if(NOT input_core_sha STREQUAL "d19f17b8d8044f20c7fb744b6719e918a1401363c660dc41a00cd354ea411a61")
+    message(FATAL_ERROR "Recheck input callback ordering for this version of Zephyr")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ZEPHYR_BASE}/subsys/input/input.c")
   set(out "${CMAKE_BINARY_DIR}/personal-input")
   file(MAKE_DIRECTORY "${out}")
   set(tap_dance_sha a908abfa18c956410b69ff1f50874d9cdbadae0b848a70136fa283c9b0a17ab4)
@@ -23,22 +28,22 @@ function(takatomo_input_order)
       string(REPLACE "if (tap_dance->position == ev->position) {"
                      "if (tap_dance->position == ev->position && personal_same_dance(tap_dance)) {"
                      text "${text}")
+      # Layer-tap replay can deliver the press after its own 200 ms deadline.
+      set(timer "if (ms_left > 0) {")
+      string(REPLACE "${timer}" "if (ms_left <= 0) { k_work_schedule(&tap_dance->release_timer, K_NO_WAIT); } else {" text "${text}")
     elseif(kind STREQUAL "input_two_axis")
       set(marker "static int on_keymap_binding_pressed(")
       string(REPLACE "${marker}" "#include \"${NAKANO_SRC_DIR}/src/scroll_tap.inc\"\n\n${marker}" text "${text}")
       set(call "behavior_input_two_axis_adjust_speed(behavior_dev, x, y);")
       string(REPLACE "${call}" "personal_scroll_start(behavior_dev, x, y);\n    ${call}" text "${text}")
     else()
-      # A 0/0 text tap must not wait behind the 40 ms double-click queue.
-      # Keep timed, mouse, modifier press and release actions on the original path.
-      set(marker "case MACRO_MODE_TAP:")
-      set(direct [=[case MACRO_MODE_TAP:
-                if (!state.tap_ms && !state.wait_ms && binding.behavior_dev &&
-                    zmk_behavior_get_binding(binding.behavior_dev) == DEVICE_DT_GET(DT_NODELABEL(kp))) {
-                    zmk_behavior_invoke_binding(&binding, *event, true);
-                    zmk_behavior_invoke_binding(&binding, *event, false);
-                    break;
-                }]=])
+      set(marker "static void queue_macro(")
+      string(REPLACE "${marker}" "#include \"${NAKANO_SRC_DIR}/src/macro_tap.inc\"\n\n${marker}" text "${text}")
+      set(marker "switch (state.mode) {")
+      set(direct [=[if (personal_direct_key(&state, &binding, macro_binding, event)) {
+                continue;
+            }
+            switch (state.mode) {]=])
       string(REPLACE "${marker}" "${direct}" text "${text}")
     endif()
     if(before STREQUAL text)

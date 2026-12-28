@@ -194,6 +194,29 @@ int main(void){
         unsupported_attr=0;drain(3);assert(count==5 && value[4]==0);
         released();
     }
+    // 1種類だけの解放に繰り返し失敗しても、ほかの2種類の解放は止めない。
+    for (int failed=0; failed<3; failed++) {
+        const int attributes[] = {5, 9, 13};
+        for (int mod=1; mod<=4; mod+=3) {
+            count=0;
+            enqueue(0,mod); enqueue(2,1); enqueue(1,1); drain(3);
+            assert(count==3 && routes[3].held==7);
+            unsupported_attr=attributes[failed];
+            enqueue(failed,0);
+            for (int j=0; j<3; j++) if (j!=failed) enqueue(j,0);
+            for (int j=0; j<18; j++) pump(3);
+            assert(count==5 && !value[3] && !value[4]);
+            assert(routes[3].held==BIT(failed) && routes[3].count==1 && routes[3].recovering);
+            assert(zmk_hog_send_keyboard_report(&kb)==-ENOBUFS);
+            unsupported_attr=0;
+            drain(3);
+            assert(count==6 && !value[5] && attribute[5]==attributes[failed]);
+            assert(!routes[3].held && !routes[3].recovering && !routes[3].wait_key_up);
+            enqueue(0,mod); enqueue(0,0); drain(3);
+            assert(count==8 && value[6]==mod && !value[7]);
+            released();
+        }
+    }
     assert(security_calls==2);
     selected_transport=ZMK_TRANSPORT_USB;
     assert(zmk_hog_send_keyboard_report(&kb)==-ENOTCONN);

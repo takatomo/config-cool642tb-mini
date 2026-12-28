@@ -62,7 +62,7 @@ struct report_route {
     uint8_t held; /* この接続で最後に通知できた各種の押下状態 */
     uint8_t input; /* この接続に対する最新の入力状態 */
     uint8_t sent_mods, sent_buttons, blocked_buttons;
-    bool initialized, lost, overflowing, wait_key_up;
+    bool initialized, lost, overflowing, wait_key_up, recovering;
 };
 
 static struct k_spinlock route_lock;
@@ -71,7 +71,7 @@ static struct report_route routes[CONFIG_BT_MAX_CONN];
 static void clear_route_input(struct report_route *r) {
     r->input = r->held = 0;
     r->sent_mods = r->sent_buttons = r->blocked_buttons = 0;
-    r->wait_key_up = r->overflowing = false;
+    r->wait_key_up = r->overflowing = r->recovering = false;
 }
 
 bool personal_keyboard_pending(struct bt_conn *conn) {
@@ -108,6 +108,8 @@ static uint8_t update_held(uint8_t mask, uint8_t kind, const void *body) {
 static void recover_releases(struct report_route *r) {
     static const uint8_t order[] = {MOUSE_REPORT, KEYBOARD_REPORT, CONSUMER_REPORT};
     r->head = r->count = 0;
+    r->failures = 0;
+    r->recovering = r->held != 0;
     r->overflowing = false;
     r->wait_key_up = r->input != 0;
     for (int i = 0; i < ARRAY_SIZE(order); i++) {
@@ -127,7 +129,7 @@ static int schedule_route(struct report_route *r, int delay_ms) {
         drop = r->conn;
         r->conn = NULL;
         r->count = r->failures = 0;
-        r->overflowing = false;
+        r->overflowing = r->recovering = false;
     }
     k_spin_unlock(&route_lock, key);
     if (drop) {
@@ -208,6 +210,14 @@ static void flush_reports(struct k_work *work) {
             r->head = (r->head + 1) % ROUTE_DEPTH;
             r->count--;
             r->failures = 0;
+        } else if (r->recovering) {
+            /* ここにあるのは解放だけ。マウスだけが未購読でも Ctrl/Alt の解放を
+             * 先送りしない。失敗した種類を最後に回し、全種類を再試行する。 */
+            if (r->count > 1) {
+                r->ring[(r->head + r->count) % ROUTE_DEPTH] = r->ring[r->head];
+                r->head = (r->head + 1) % ROUTE_DEPTH;
+            }
+            delay = r->count > 1 ? 40 : 250;
         } else {
             if (r->failures < 4) {
                 r->failures++;
@@ -216,11 +226,15 @@ static void flush_reports(struct k_work *work) {
         }
         if (r->overflowing || r->failures >= 4) {
             recover_releases(r);
+            if (r->count > 1) {
+                delay = 10;
+            }
         }
     }
     bool more = r->count > 0;
     if (!more) {
         r->conn = NULL;
+        r->recovering = false;
         r->failures = 0;
     }
     k_spin_unlock(&route_lock, key);
@@ -254,7 +268,7 @@ static int enqueue_report(uint8_t kind, const void *body) {
         return -ENOTCONN;
     }
     r->input = update_held(r->input, kind, body);
-    if (r->wait_key_up || r->count == ROUTE_DEPTH) {
+    if (r->recovering || r->wait_key_up || r->count == ROUTE_DEPTH) {
         r->wait_key_up = r->input != 0;
         r->overflowing |= r->count == ROUTE_DEPTH;
         k_spin_unlock(&route_lock, key);

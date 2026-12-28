@@ -1,0 +1,3 @@
+description: "Plain Windows backspace while Ctrl is held, ended by the next key"
+compatible: "takatomo,plain-backspace"
+include: zero_param.yaml

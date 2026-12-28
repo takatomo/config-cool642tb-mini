@@ -127,7 +127,10 @@ if(CONFIG_NAKANO_CONFIG AND CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
   target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/behavior_bt_english.c)
   if("${SHIELD}" STREQUAL "cool642tb-mini_R")
     target_compile_definitions(app PRIVATE TAKATOMO_INPUT_ORDER=1)
-    target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/host_key.c)
+    target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/host_key.c
+                               ${CMAKE_CURRENT_LIST_DIR}/src/ctrl_backspace.c
+                               ${CMAKE_CURRENT_LIST_DIR}/src/pointer_order.c)
+    zephyr_link_libraries(-Wl,--wrap=input_report)
   endif()
   if(CONFIG_SOC_NRF52840 AND CONFIG_SHIELD_ROBA_R AND CONFIG_NAKANO_CONFIG_HID_USB
      AND "${SHIELD}" STREQUAL "cool642tb-mini_R")
