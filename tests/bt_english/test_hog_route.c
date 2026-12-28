@@ -20,7 +20,10 @@ static int addresses[] = {0, 1, 2, 3, 4};
 static struct { struct bt_gatt_attr attrs[14]; } hog_svc;
 static struct k_work_q hog_work_q;
 struct zmk_hid_consumer_report_body { uint16_t key; };
-struct zmk_hid_mouse_report_body { uint8_t buttons; int16_t x, y; };
+struct zmk_hid_mouse_report_body {
+    uint8_t buttons;
+    int16_t d_x, d_y, d_scroll_y, d_scroll_x;
+} __attribute__((packed));
 struct zmk_hid_keyboard_report { struct zmk_hid_keyboard_report_body body; };
 static struct zmk_hid_keyboard_report physical;
 static uint8_t explicit_mods;
@@ -207,15 +210,68 @@ int main(void){
             for (int j=0; j<18; j++) pump(3);
             assert(count==5 && !value[3] && !value[4]);
             assert(routes[3].held==BIT(failed) && routes[3].count==1 && routes[3].recovering);
-            assert(zmk_hog_send_keyboard_report(&kb)==-ENOBUFS);
+            if (failed==0) {
+                assert(zmk_hog_send_keyboard_report(&kb)==-ENOBUFS);
+            } else {
+                enqueue(0,mod);enqueue(0,0);
+                assert(!scheduled_delay);
+                for (int j=0;j<4;j++)pump(3);
+                assert(count==7 && value[5]==mod && !value[6]);
+                assert(routes[3].held==BIT(failed) && routes[3].count==1);
+            }
+            int before=count;
             unsupported_attr=0;
             drain(3);
-            assert(count==6 && !value[5] && attribute[5]==attributes[failed]);
+            assert(count==before+1 && !value[before] && attribute[before]==attributes[failed]);
             assert(!routes[3].held && !routes[3].recovering && !routes[3].wait_key_up);
             enqueue(0,mod); enqueue(0,0); drain(3);
-            assert(count==8 && value[6]==mod && !value[7]);
+            assert(count==before+3 && value[before+1]==mod && !value[before+2]);
             released();
         }
+    }
+    // マウス解除が停滞している間、待ち行列に入っていたキーとその後の入力を保つ。
+    for (int aux=1;aux<=2;aux++) {
+        count=0;enqueue(0,1);enqueue(aux,1);drain(3);
+        unsupported_attr=aux==1?9:13;
+        enqueue(aux,0);enqueue(0,0);enqueue(0,4);enqueue(0,0);
+        for(int j=0;j<9;j++)pump(3);
+        assert(count==5 && !value[2] && value[3]==4 && !value[4]);
+        enqueue(0,2);enqueue(0,0);
+        assert(!scheduled_delay);
+        // 模擬的に、直前の処理が遅れて再試行を予約。
+        schedule_route(&routes[3],250);
+        assert(!scheduled_delay);
+        for(int j=0;j<5;j++)pump(3);
+        assert(count==7 && value[5]==2 && !value[6] && scheduled_delay==250);
+        unsupported_attr=0;drain(3);assert(count==8 && !value[7]);
+        released();
+    }
+    // 通常の動きは統合せず、滞留時にもボタン、修飾、ホイール、16bitの境を越えない。
+    {
+        count=0;
+        struct report_route *r=&routes[3];
+        struct zmk_hid_mouse_report_body m={.d_x=1,.d_y=-1};
+        for(int j=0;j<8;j++)assert(!zmk_hog_send_mouse_report(&m));
+        assert(r->count==8);
+        for(int j=0;j<100;j++)assert(!zmk_hog_send_mouse_report(&m));
+        assert(r->count==8 && r->ring[r->head].body.mouse.d_x==1);
+        struct zmk_hid_mouse_report_body *p=&r->ring[(r->head+7)%ROUTE_DEPTH].body.mouse;
+        assert(p->d_x==101 && p->d_y==-101);
+        m.d_x=32666;m.d_y=-32666;
+        assert(!zmk_hog_send_mouse_report(&m) && p->d_x==32767 && p->d_y==-32767);
+        assert(!zmk_hog_send_mouse_report(&m) && r->count==9);
+        m.d_x=m.d_y=0;m.d_scroll_x=10;m.d_scroll_y=-20;
+        assert(!zmk_hog_send_mouse_report(&m) && r->count==10);
+        assert(!zmk_hog_send_mouse_report(&m) && r->count==10);
+        assert(r->ring[(r->head+9)%ROUTE_DEPTH].body.mouse.d_scroll_y==-40);
+        m.buttons=1;
+        assert(!zmk_hog_send_mouse_report(&m) && r->count==11);
+        explicit_mods=1;
+        assert(!zmk_hog_send_mouse_report(&m) && r->count==12);
+        explicit_mods=0;enqueue(2,0);enqueue(0,0);
+        assert(!zmk_hog_send_mouse_report(&m) && r->count==15);
+        enqueue(2,0);drain(3);
+        assert(!r->held && count==16);released();
     }
     assert(security_calls==2);
     selected_transport=ZMK_TRANSPORT_USB;

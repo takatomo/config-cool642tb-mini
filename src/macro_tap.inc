@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
- * Included in the pinned ZMK macro source. Avoid passing untimed keyboard
- * actions through the same queue as the timed mouse double-click.
+ * Included in the pinned ZMK macro source. Send zero-delay keyboard
+ * operations directly so subsequent keys cannot overtake them.
  */
 #include <dt-bindings/zmk/keys.h>
 #include <zmk/hid.h>
@@ -14,7 +14,7 @@ static bool personal_direct_key(const struct behavior_macro_trigger_state *state
         return false;
     }
     if (state->mode != MACRO_MODE_TAP) {
-        /* Mouse chords keep modifier and button in the same timed queue. */
+        /* Mouse chords keep modifier and button in the same behavior queue. */
         if (!macro->behavior_dev ||
             zmk_behavior_get_binding(macro->behavior_dev) != DEVICE_DT_GET(DT_NODELABEL(both_command))) {
             return false;

@@ -417,9 +417,14 @@ static bool release_combo_key(int32_t position, int64_t timestamp, bool pointer_
     for (int combo_idx = 0; combo_idx < active_combo_count; combo_idx++) {
         struct active_combo *active_combo = &active_combos[combo_idx];
         if (pointer_only) {
-            const char *name = combos[active_combo->combo_idx].behavior_name;
-            if (strcmp(name, "mouse_key_press") && strcmp(name, "double_click") &&
-                strcmp(name, "mouse_scroll")) {
+            const struct combo_cfg *c = &combos[active_combo->combo_idx];
+            const char *name = c->behavior_name;
+            /* A leftover key of an already-ended combo has no effects. The
+             * modifiers of Ctrl/Alt + click belong to the pointer gesture. */
+            bool residual = !c->slow_release &&
+                            active_combo->key_positions_pressed_count < c->key_position_len;
+            if (!residual && strcmp(name, "mouse_key_press") && strcmp(name, "double_click") &&
+                strcmp(name, "mouse_scroll") && strcmp(name, "ctrl_mb1") && strcmp(name, "alt_mb1")) {
                 continue;
             }
         }
@@ -538,9 +543,9 @@ static int position_state_up(const zmk_event_t *ev, struct zmk_position_state_ch
      * End Windows Ctrl+H first, so a held Backspace cannot gain Ctrl. */
     personal_interrupt_backspace(data->position, data->timestamp);
 #endif
-    /* Releasing a plain pointer chord must not break a newly forming pair.
-     * A modifier or layer release must still flush the previous key first. */
-    if (pressed_keys_count == 1 && active_combo_count &&
+    /* A pointer or residual release does not end a new pair or triple.
+     * Other modifier/layer actions still flush keys before changing state. */
+    if (pressed_keys_count && active_combo_count &&
         release_combo_key(data->position, data->timestamp, true)) {
         return ZMK_EV_EVENT_HANDLED;
     }

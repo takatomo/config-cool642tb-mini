@@ -40,7 +40,7 @@ union report_body {
 
 struct packet {
     union report_body body;
-    uint8_t kind, expected_mods;
+    uint8_t kind, expected_mods, relative;
 };
 
 /* GATT の属性は原本の hog.c と同じ。CMake 側でファイルの版を検証する。 */
@@ -62,7 +62,8 @@ struct report_route {
     uint8_t held; /* この接続で最後に通知できた各種の押下状態 */
     uint8_t input; /* この接続に対する最新の入力状態 */
     uint8_t sent_mods, sent_buttons, blocked_buttons;
-    bool initialized, lost, overflowing, wait_key_up, recovering;
+    uint8_t wait_key_up, recovering; /* report_kind ごとのビット */
+    bool initialized, lost, overflowing;
 };
 
 static struct k_spinlock route_lock;
@@ -71,7 +72,8 @@ static struct report_route routes[CONFIG_BT_MAX_CONN];
 static void clear_route_input(struct report_route *r) {
     r->input = r->held = 0;
     r->sent_mods = r->sent_buttons = r->blocked_buttons = 0;
-    r->wait_key_up = r->overflowing = r->recovering = false;
+    r->wait_key_up = r->recovering = 0;
+    r->overflowing = false;
 }
 
 bool personal_keyboard_pending(struct bt_conn *conn) {
@@ -109,9 +111,9 @@ static void recover_releases(struct report_route *r) {
     static const uint8_t order[] = {MOUSE_REPORT, KEYBOARD_REPORT, CONSUMER_REPORT};
     r->head = r->count = 0;
     r->failures = 0;
-    r->recovering = r->held != 0;
+    r->recovering = r->held;
     r->overflowing = false;
-    r->wait_key_up = r->input != 0;
+    r->wait_key_up = r->input;
     for (int i = 0; i < ARRAY_SIZE(order); i++) {
         if (r->held & BIT(order[i])) {
             r->ring[r->count++] = (struct packet){.kind = order[i]};
@@ -119,17 +121,85 @@ static void recover_releases(struct report_route *r) {
     }
 }
 
+/* Recover a failed auxiliary channel without discarding unrelated typing.
+ * Keep the order of all other packets, including any pending Ctrl release.
+ * A failed keyboard notification still uses full recovery so a click can
+ * never be sent without its intended modifier. Called under route_lock. */
+static void recover_auxiliary(struct report_route *r, uint8_t kind) {
+    uint8_t keep = 0;
+    for (int i = 0; i < r->count; i++) {
+        struct packet *source = &r->ring[(r->head + i) % ROUTE_DEPTH];
+        if (source->kind != kind) {
+            r->ring[(r->head + keep++) % ROUTE_DEPTH] = *source;
+        }
+    }
+    r->count = keep;
+    r->failures = 0;
+    r->wait_key_up |= r->input & BIT(kind);
+    if (r->held & BIT(kind)) {
+        r->recovering |= BIT(kind);
+        r->ring[(r->head + r->count++) % ROUTE_DEPTH] = (struct packet){.kind = kind};
+    }
+}
+
+/* Accumulate only *adjacent* motion when falling behind. Do not change a
+ * packet already in flight, the position of a button edge, keyboard or
+ * wheel vs. cursor order, or any modifier boundary. Do not clip a sum.
+ * Both a movement and an opposed movement can harmlessly add up to zero. */
+static uint8_t relative_kind(const struct zmk_hid_mouse_report_body *body) {
+    return ((body->d_x || body->d_y) ? 1 : 0) |
+           ((body->d_scroll_x || body->d_scroll_y) ? 2 : 0);
+}
+
+static bool fits_axis(int32_t v) { return v >= -32767 && v <= 32767; }
+
+static bool combine_motion(struct report_route *r, const struct zmk_hid_mouse_report_body *body,
+                           uint8_t mods, uint8_t relative) {
+    if (!relative || r->count < 8) {
+        return false;
+    }
+    struct packet *last = &r->ring[(r->head + r->count - 1) % ROUTE_DEPTH];
+    if (last->kind != MOUSE_REPORT || last->relative != relative || last->expected_mods != mods ||
+        last->body.mouse.buttons != body->buttons) {
+        return false;
+    }
+    struct zmk_hid_mouse_report_body *prev = &last->body.mouse;
+    int32_t x = prev->d_x + body->d_x;
+    int32_t y = prev->d_y + body->d_y;
+    int32_t sx = prev->d_scroll_x + body->d_scroll_x;
+    int32_t sy = prev->d_scroll_y + body->d_scroll_y;
+    if (!fits_axis(x) || !fits_axis(y) || !fits_axis(sx) || !fits_axis(sy)) {
+        return false;
+    }
+    prev->d_x = x;
+    prev->d_y = y;
+    prev->d_scroll_x = sx;
+    prev->d_scroll_y = sy;
+    return true;
+}
+
 static int schedule_route(struct report_route *r, int delay_ms) {
     int rc = k_work_reschedule_for_queue(&hog_work_q, &r->work, K_MSEC(delay_ms));
     k_spinlock_key_t key = k_spin_lock(&route_lock);
+    /* A new key can arrive between deciding to sleep on a failed mouse
+     * release and actually scheduling the retry. Recheck under the lock. */
     bool expedite = delay_ms && r->lost && r->conn;
+    if (delay_ms >= 40 && r->recovering && r->conn) {
+        for (int i = 0; i < r->count; i++) {
+            if (!(r->recovering & BIT(r->ring[(r->head + i) % ROUTE_DEPTH].kind))) {
+                expedite = true;
+                break;
+            }
+        }
+    }
     struct bt_conn *drop = NULL;
     if (rc < 0) {
         /* 送信スレッドが停止しているときに接続参照を残さない。 */
         drop = r->conn;
         r->conn = NULL;
         r->count = r->failures = 0;
-        r->overflowing = r->recovering = false;
+        r->overflowing = false;
+        r->recovering = 0;
     }
     k_spin_unlock(&route_lock, key);
     if (drop) {
@@ -207,24 +277,27 @@ static void flush_reports(struct k_work *work) {
             } else if (msg.kind == MOUSE_REPORT) {
                 r->blocked_buttons |= msg.body.mouse.buttons;
             }
+            r->recovering &= ~BIT(msg.kind);
             r->head = (r->head + 1) % ROUTE_DEPTH;
             r->count--;
             r->failures = 0;
-        } else if (r->recovering) {
-            /* ここにあるのは解放だけ。マウスだけが未購読でも Ctrl/Alt の解放を
-             * 先送りしない。失敗した種類を最後に回し、全種類を再試行する。 */
+        } else if (r->recovering & BIT(msg.kind)) {
+            /* この種類は解放の再試行中。ほかの種類を先送りしない。 */
             if (r->count > 1) {
                 r->ring[(r->head + r->count) % ROUTE_DEPTH] = r->ring[r->head];
                 r->head = (r->head + 1) % ROUTE_DEPTH;
             }
-            delay = r->count > 1 ? 40 : 250;
+            delay = r->count == 1 ? 250 : (r->recovering & BIT(r->ring[r->head].kind)) ? 40 : 0;
         } else {
             if (r->failures < 4) {
                 r->failures++;
             }
             delay = r->failures >= 4 ? 250 : 10;
         }
-        if (r->overflowing || r->failures >= 4) {
+        if (!r->overflowing && r->failures >= 4 && msg.kind != KEYBOARD_REPORT) {
+            recover_auxiliary(r, msg.kind);
+            delay = r->count == 1 && (r->recovering & BIT(r->ring[r->head].kind)) ? 250 : 0;
+        } else if (r->overflowing || r->failures >= 4) {
             recover_releases(r);
             if (r->count > 1) {
                 delay = 10;
@@ -234,7 +307,7 @@ static void flush_reports(struct k_work *work) {
     bool more = r->count > 0;
     if (!more) {
         r->conn = NULL;
-        r->recovering = false;
+        r->recovering = 0;
         r->failures = 0;
     }
     k_spin_unlock(&route_lock, key);
@@ -268,14 +341,31 @@ static int enqueue_report(uint8_t kind, const void *body) {
         return -ENOTCONN;
     }
     r->input = update_held(r->input, kind, body);
-    if (r->recovering || r->wait_key_up || r->count == ROUTE_DEPTH) {
-        r->wait_key_up = r->input != 0;
-        r->overflowing |= r->count == ROUTE_DEPTH;
+    if ((r->recovering & (BIT(kind) | BIT(KEYBOARD_REPORT))) || (r->wait_key_up & BIT(kind))) {
+        r->wait_key_up = (r->wait_key_up & ~BIT(kind)) | (r->input & BIT(kind));
+        k_spin_unlock(&route_lock, key);
+        bt_conn_unref(conn);
+        return -ENOBUFS;
+    }
+    uint8_t mods = 0, relative = 0;
+    if (kind == MOUSE_REPORT) {
+        /* Include physical modifiers even when a new endpoint just cleared the report. */
+        mods = zmk_hid_get_keyboard_report()->body.modifiers | zmk_hid_get_explicit_mods();
+        relative = relative_kind(body);
+        if (!r->overflowing && combine_motion(r, body, mods, relative)) {
+            k_spin_unlock(&route_lock, key);
+            bt_conn_unref(conn);
+            return 0;
+        }
+    }
+    if (r->overflowing || r->count == ROUTE_DEPTH) {
+        r->overflowing = true;
         k_spin_unlock(&route_lock, key);
         bt_conn_unref(conn);
         return -ENOBUFS;
     }
     bool first = !r->count;
+    bool retry_wait = r->recovering != 0;
     if (!r->initialized) {
         k_work_init_delayable(&r->work, flush_reports);
         r->initialized = true;
@@ -286,16 +376,17 @@ static int enqueue_report(uint8_t kind, const void *body) {
     }
     struct packet *item = &r->ring[(r->head + r->count) % ROUTE_DEPTH];
     item->kind = kind;
-    /* endpoint の切替で report がクリアされた後も物理修飾キーの保持を確認。 */
-    if (kind == MOUSE_REPORT) {
-        item->expected_mods = zmk_hid_get_keyboard_report()->body.modifiers |
-                              zmk_hid_get_explicit_mods();
-    }
+    item->expected_mods = mods;
+    item->relative = relative;
     memcpy(&item->body, body, report_types[kind].size);
     r->count++;
     k_spin_unlock(&route_lock, key);
     if (first) {
         return schedule_route(r, 0);
+    }
+    if (retry_wait) {
+        /* A new keyboard report needn't wait for a 250 ms mouse retry. */
+        k_work_reschedule_for_queue(&hog_work_q, &r->work, K_NO_WAIT);
     }
     bt_conn_unref(conn);
     return 0;
