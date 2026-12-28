@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TailTune ｜ cool642tb-mini 個人版・第18版</title>
+<title>TailTune ｜ cool642tb-mini 第18版・右手修正候補</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -267,7 +267,7 @@
 <body>
 <header>
   <div class="bar">
-    <h1 id="title">TailTune <small style="color:var(--mut);font-size:0.68em">個人版 18</small></h1>
+    <h1 id="title">TailTune <small style="color:var(--mut);font-size:0.68em">18・右手修正候補</small></h1>
     <span class="who"><span class="dot" id="dot"></span><span id="status">未接続</span><button id="fwBadge" class="fw-badge" hidden></button></span>
     <span class="spacer"></span>
     <button id="reportBtn" class="report-btn" title="不具合の報告や、ほしい機能を送れます（GitHub に公開されます）">不具合・要望</button>
@@ -2334,10 +2334,30 @@ const PERSONAL = {
     "",
     "Alt ＋ 左クリック（保持でドラッグ）"
   ],
+  "host_paste": [
+    "貼付",
+    "⌘V / Ctrl V",
+    "Mac 用の接続先では ⌘＋V、Windows 用では Ctrl＋V"
+  ],
+  "host_equal": [
+    "=",
+    "Mac / Win",
+    "Mac 用はテンキーの等号、Windows 用は通常の等号"
+  ],
+  "host_comma": [
+    ",",
+    "Mac / Win",
+    "Mac 用はテンキーのカンマ、Windows 用は通常のカンマ"
+  ],
+  "win_backspace": [
+    "⌫",
+    "Ctrl＋H",
+    "Windows の Ctrl＋H で Backspace。次のキーに Ctrl を引き継ぐ"
+  ],
   "dot_comma_tap": [
     ".",
     "2 回で ,",
-    "テンキーの小数点、2 回でカンマ"
+    "テンキーの小数点。2 回でカンマ（Windows 用は通常のカンマ）"
   ],
   "single_quote_tap": [
     "'",
@@ -4178,7 +4198,7 @@ $('btNameReset').onclick = async () => {
 const fw = (() => { try { return JSON.parse(document.getElementById('fwdata')?.textContent || 'null'); } catch { return null; } })();
 function renderFw() {
   if (!fw || !fw.files?.length) return;
-  $('fwInfo').textContent = `このページに入っているファーム：${fw.built} に作成${fw.commit ? `（コミット ${fw.commit}）` : ''}。`;
+  $('fwInfo').textContent = `このページの修正候補は ${fw.built} に作成${fw.commit ? `（コミット ${fw.commit}）` : ''}。`;
   const list = $('fwList'); list.innerHTML = '';
   fw.files.forEach(f => {
     const row = document.createElement('div'); row.className = 'row';
@@ -4205,7 +4225,7 @@ function showFwVersion() {
   el.hidden = false;
   el.textContent = state.proto < fw.proto ? `つないでいるキーボードのファームは古い版です（キーボード：版数 ${state.proto}、このページ：版数 ${fw.proto}）。右手のファームを書き込むと、すべての機能が使えます。`
     : state.proto > fw.proto ? `つないでいるキーボードのファームは、このページより新しい版です（キーボード：版数 ${state.proto}、このページ：版数 ${fw.proto}）。`
-    : `つないでいるキーボードのファームは、このページと同じ版です（版数 ${fw.proto}）。`;
+    : `通信仕様は同じ第${fw.proto}版です。右手の修正候補を導入済みかどうかは、版数だけでは判定できません。`;
 }
 renderFw();
 
