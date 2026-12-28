@@ -1,4 +1,4 @@
-# 固定版 ZMK の原本は変更せず、ビルド先に作る 3 ファイルだけを差し替える。
+# 固定版 ZMK の原本は変更せず、ビルド先のコピーだけを差し替える。
 # HOG の属性番号や出力先切替の手順が変わったら、再検証するまで止める。
 function(takatomo_route_reports)
   set(base "${APPLICATION_SOURCE_DIR}/src")
@@ -7,13 +7,21 @@ function(takatomo_route_reports)
   set(hog_sha 2e8c12bb4197173d238a6be1e33abf2db5dedbd4a6cf29a83d5e2f6c79d4919b)
   set(endpoints_sha 6524dd3f09b747f6106dd208af2a59245f0463a7c7aa5b417036a61b3533b0e8)
   set(ble_sha fcf8925613bcf7685053911a565cf897824a56adf0a63c5e6499c604a4f459c2)
+  set(split_ble_sha 46455685cbaa16e4508a70fdd27ca5301f0288165efd6b343598eb963c9b0f3b)
+  set(split_central_sha ec39904d28420f5cfd72a6814d97d137e4ba03ca6d17be76cda91e9c14e61f28)
   set(impl "${NAKANO_SRC_DIR}/src/hog_route.inc")
   get_target_property(srcs app SOURCES)
-  foreach(file IN ITEMS hog endpoints ble)
-    set(original "${base}/${file}.c")
+  foreach(file IN ITEMS hog endpoints ble split_ble split_central)
+    set(path "${file}")
+    if(file STREQUAL "split_ble")
+      set(path split/bluetooth/central)
+    elseif(file STREQUAL "split_central")
+      set(path split/central)
+    endif()
+    set(original "${base}/${path}.c")
     file(SHA256 "${original}" actual)
     if(NOT actual STREQUAL "${${file}_sha}")
-      message(FATAL_ERROR "ZMK の ${file}.c が変わりました。出力先切替を再確認してください")
+      message(FATAL_ERROR "ZMK の ${path}.c が変わりました。差し替え箇所を再確認してください")
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}" "${impl}")
     file(READ "${original}" text)
@@ -33,6 +41,39 @@ function(takatomo_route_reports)
           message(FATAL_ERROR "BLE の接続判定を組み込めませんでした")
         endif()
       endforeach()
+    elseif(file STREQUAL "split_ble")
+      # ZMK #3522。PC の切断も同じコールバックを通る。
+      # 電池イベントの生成だけを制限し、元の切断後処理や再スキャンは残す。
+      set(marker "static uint8_t split_central_battery_level_notify_func(")
+      string(REPLACE "${marker}" "#include \"${NAKANO_SRC_DIR}/src/split_battery.inc\"\n\n${marker}" text "${text}")
+      foreach(level IN ITEMS 0 battery_level)
+        set(before "${text}")
+        set(block [=[    struct peripheral_event_wrapper ev = {
+        .source = peripheral_slot_index_for_conn(conn),
+        .event = {.type = ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_BATTERY_EVENT,
+                  .data = {.battery_event = {
+                               .level = @level@,
+                           }}}};
+
+    k_msgq_put(&peripheral_event_msgq, &ev, K_NO_WAIT);
+    k_work_submit(&peripheral_event_work);]=])
+        string(CONFIGURE "${block}" block @ONLY)
+        string(REPLACE "${block}" "    queue_split_battery(conn, ${level});" text "${text}")
+        if(before STREQUAL text)
+          message(FATAL_ERROR "左手の電池イベント生成を保護できませんでした")
+        endif()
+      endforeach()
+      if(text MATCHES "ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_BATTERY_EVENT")
+        message(FATAL_ERROR "左手の電池イベントに未保護の生成箇所があります")
+      endif()
+    elseif(file STREQUAL "split_central")
+      # キューの取り出し側でも、実際の配列長で確認する。
+      set(marker "case ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_BATTERY_EVENT: {")
+      set(before "${text}")
+      string(REPLACE "${marker}" "${marker}\n        if (source >= ARRAY_SIZE(peripheral_battery_levels)) {\n            return -EINVAL;\n        }" text "${text}")
+      if(before STREQUAL text)
+        message(FATAL_ERROR "左手の電池イベント受信を保護できませんでした")
+      endif()
     else()
       # 本体ではマウスの状態を消すが、その解放を送信しない。
       set(before "${text}")
@@ -45,7 +86,7 @@ function(takatomo_route_reports)
     set(replaced "")
     set(found FALSE)
     foreach(s IN LISTS srcs)
-      if(s STREQUAL original OR s STREQUAL "src/${file}.c")
+      if(s STREQUAL original OR s STREQUAL "src/${path}.c")
         list(APPEND replaced "${out}/${file}.c")
         set(found TRUE)
       else()
