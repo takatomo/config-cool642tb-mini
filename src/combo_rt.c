@@ -37,6 +37,9 @@
 #include <zmk/virtual_key_position.h>
 
 #include "combo_rt.h"
+#if defined(TAKATOMO_INPUT_ORDER)
+#include "tap_order.h"
+#endif
 
 LOG_MODULE_DECLARE(nakano_cfg, CONFIG_ZMK_LOG_LEVEL);
 
@@ -347,6 +350,9 @@ static inline int press_combo_behavior(int combo_idx, const struct combo_cfg *co
         .source = ZMK_POSITION_STATE_CHANGE_SOURCE_LOCAL,
 #endif
     };
+#if defined(TAKATOMO_INPUT_ORDER)
+    personal_before_chord(event.position, timestamp);
+#endif
     last_combo_timestamp = timestamp;
     return zmk_behavior_invoke_binding(&combo->behavior, event, true);
 }
@@ -443,6 +449,7 @@ static bool release_combo_key(int32_t position, int64_t timestamp) {
 
 static int cleanup(void) {
     k_work_cancel_delayable(&timeout_task);
+    timeout_task_timeout_at = 0;
     candidates = 0;
     if (fully_pressed_combo != INT16_MAX) {
         activate_combo(fully_pressed_combo);
@@ -461,7 +468,8 @@ static void update_timeout_task(void) {
         k_work_cancel_delayable(&timeout_task);
         return;
     }
-    if (k_work_reschedule(&timeout_task, K_MSEC(first_timeout - k_uptime_get())) >= 0) {
+    int64_t remaining = first_timeout - k_uptime_get();
+    if (k_work_reschedule(&timeout_task, remaining > 0 ? K_MSEC(remaining) : K_NO_WAIT) >= 0) {
         timeout_task_timeout_at = first_timeout;
     }
 }
@@ -480,6 +488,11 @@ static int position_state_down(const zmk_event_t *ev, struct zmk_position_state_
 
     int ret = capture_pressed_key(data);
     update_timeout_task();
+#if defined(TAKATOMO_INPUT_ORDER)
+    if (pressed_keys_count == 1 && num_candidates) {
+        personal_pending_tap(data->position, data->timestamp, timeout_task_timeout_at);
+    }
+#endif
 
     if (num_candidates) {
         for (int i = 0; i < combo_count; i++) {

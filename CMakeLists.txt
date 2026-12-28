@@ -125,6 +125,10 @@ endif()
 # 接続先の選択後に英数を送る。右手のキーボードビルドでだけ有効。
 if(CONFIG_NAKANO_CONFIG AND CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
   target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/behavior_bt_english.c)
+  if("${SHIELD}" STREQUAL "cool642tb-mini_R")
+    target_compile_definitions(app PRIVATE TAKATOMO_INPUT_ORDER=1)
+    target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/host_key.c)
+  endif()
   if(CONFIG_SOC_NRF52840 AND CONFIG_SHIELD_ROBA_R AND CONFIG_NAKANO_CONFIG_HID_USB
      AND "${SHIELD}" STREQUAL "cool642tb-mini_R")
     target_compile_definitions(app PRIVATE TAKATOMO_RADIO_GUARD=1)
@@ -134,4 +138,10 @@ if(CONFIG_NAKANO_CONFIG AND CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
   zephyr_link_libraries(-Wl,--wrap=bt_gatt_notify_cb)
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/hid_route.cmake)
   cmake_language(DEFER DIRECTORY ${APPLICATION_SOURCE_DIR} CALL takatomo_route_reports)
+endif()
+
+# 6層個人版の右手だけ。リスナーの配置を確定してから同じ位置に組み込む。
+if(CONFIG_NAKANO_CONFIG AND CONFIG_ZMK_SPLIT_ROLE_CENTRAL AND "${SHIELD}" STREQUAL "cool642tb-mini_R")
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/input_order.cmake)
+  cmake_language(DEFER DIRECTORY ${APPLICATION_SOURCE_DIR} CALL takatomo_input_order)
 endif()
