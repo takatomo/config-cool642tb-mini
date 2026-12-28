@@ -9,8 +9,8 @@
  * 設定アプリで変更すると、その内容がフラッシュに保存されて既定より優先される（combo reset で既定に戻る）。
  * キーマップに zmk,combos ノードを書くと ZMK 本体のコンボも動いて二重になるので書かないこと。
  *
- * ZMK 本体のコンボと同じく「hold-tap の後、keymap の前」でキーの押下を受け取る必要があるので、
- * このファイルは CMakeLists.txt で ZMK の src/keymap.c の直前に差し込んでいる。
+ * ZMK 本体のコンボと同じく「hold-tap の後、tap-dance と keymap の前」でキーの押下を受け取る。
+ * これにより連続する J+K は物理キーが割り込むことなく同じ仮想位置へ届く。
  *
  * SPDX-License-Identifier: MIT
  */

@@ -12,8 +12,7 @@ endif()
 #   - jis.c       … PC に送る直前（hid_listener）より前に動く必要がある。モジュールの target_sources は
 #                   ZMK 本体のソースより先に登録されるので、ここに書くだけで先頭になる
 #   - hold_tap_rt.c … ZMK 本体の hold-tap と同じ場所（behavior_sticky_key.c の直前）に差し込む
-#   - combo_rt.c  … ZMK 本体のコンボと同じく「hold-tap の後、keymap の前」に置く必要がある
-#                   → ZMK の src/keymap.c の直前に差し込む（下の関数）
+#   - combo_rt.c  … hold-tap の後、ZMK の tap-dance と keymap より前
 # ---------------------------------------------------------------------------
 # app の SOURCES の中で、anchors のうち最初に見つかったファイルの直前に src を差し込む
 function(nakano_insert_before src what)
@@ -44,8 +43,13 @@ function(nakano_place_sources)
   # hold-tap … ZMK 本体の behavior_hold_tap.c があった場所（sticky_key / caps_word の直前）
   nakano_insert_before(${NAKANO_SRC_DIR}/src/hold_tap_rt.c "hold-tap"
     "src/behaviors/behavior_sticky_key\\.c" "src/behaviors/behavior_caps_word\\.c")
-  # コンボ … ZMK 本体のコンボと同じく hold-tap の後、keymap の前
-  nakano_insert_before(${NAKANO_SRC_DIR}/src/combo_rt.c "コンボ" "src/keymap\\.c")
+  # J+K の2回目を物理キーの割り込みと誤認させない。コンボが先に捕捉して
+  # 同じ仮想位置から tap-dance を呼ぶ。非成立の入力は次のリスナーに引き渡す。
+  if(CONFIG_ZMK_BEHAVIOR_TAP_DANCE)
+    nakano_insert_before(${NAKANO_SRC_DIR}/src/combo_rt.c "コンボ" "src/behaviors/behavior_tap_dance\\.c")
+  else()
+    nakano_insert_before(${NAKANO_SRC_DIR}/src/combo_rt.c "コンボ" "src/keymap\\.c")
+  endif()
 endfunction()
 
 # 左右とも：電池の減り方の記録（batlog.c）。左手の電圧の通知を、ほかの処理（節電・キーマップ）より先に受け取るため、いちばん先に置く

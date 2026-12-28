@@ -124,6 +124,22 @@ ZMK_SUBSCRIPTION(radio_guard_usb, zmk_usb_conn_state_changed);
 
 /* USB 読み取り専用。radio は状態、radio 0 〜 radio f は新しい順の詳細。 */
 void radio_guard_read(const char *cmd, char *out, size_t size) {
+#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_TAP_DANCE)
+    if (!strcmp(cmd, "radio order")) {
+        /* ZMK が順番に走査する実際の通知テーブルの並びを USB で確認する。 */
+        extern const struct zmk_event_subscription
+            zmk_event_sub_behavior_hold_tapzmk_position_state_changed,
+            zmk_event_sub_nakano_combozmk_position_state_changed,
+            zmk_event_sub_behavior_tap_dancezmk_position_state_changed,
+            zmk_event_sub_keymapzmk_position_state_changed;
+        uintptr_t hold = (uintptr_t)&zmk_event_sub_behavior_hold_tapzmk_position_state_changed;
+        uintptr_t combo = (uintptr_t)&zmk_event_sub_nakano_combozmk_position_state_changed;
+        uintptr_t dance = (uintptr_t)&zmk_event_sub_behavior_tap_dancezmk_position_state_changed;
+        uintptr_t map = (uintptr_t)&zmk_event_sub_keymapzmk_position_state_changed;
+        snprintf(out, size, "ok order %d", hold < combo && combo < dance && dance < map);
+        return;
+    }
+#endif
     if (!strcmp(cmd, "radio meta") || !strcmp(cmd, "radio origin")) {
         rail_meta(!strcmp(cmd, "radio origin"), out, size);
         return;
