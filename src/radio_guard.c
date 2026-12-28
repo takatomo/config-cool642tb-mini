@@ -1,15 +1,10 @@
-/* SPDX-License-Identifier: MIT
- *
- * cool642tb-mini の右手用。USB の有無で無線の基準クロックの
- * 動かし方が変わらないように、Zephyr の共用管理機構へ別途1件要求する。
- * USB や Bluetooth が管理する要求には手を触れない。
- */
-#include <errno.h>
+/* SPDX-License-Identifier: MIT */
+/* 右手の接続履歴。無線とUSBが要求したクロックは操作しない。 */
 #include <stdio.h>
 #include <string.h>
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
-#include <zephyr/sys/onoff.h>
+#include <zephyr/drivers/clock_control.h>
 #include <zephyr/drivers/clock_control/nrf_clock_control.h>
 #include <zephyr/bluetooth/conn.h>
 #include <hal/nrf_clock.h>
@@ -18,11 +13,10 @@
 #include <zmk/events/usb_conn_state_changed.h>
 #include <zmk/endpoints.h>
 #include "radio_guard.h"
+#include "rail_trace.h"
 
 BUILD_ASSERT(IS_ENABLED(CONFIG_SOC_NRF52840) && IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL));
 
-static struct onoff_client client;
-static int request_status = -ENODEV;
 static uint32_t boot_reason;
 static uint8_t boot_streak;
 static int prior_fault = -1;
@@ -53,10 +47,11 @@ static bool vbus_present(void) {
 }
 
 static void note(char type, uint8_t side, uint8_t value, uint8_t detail) {
+    bool usb = vbus_present();
     k_spinlock_key_t key = k_spin_lock(&history_lock);
     history[next] = (struct transition){
         .ms = k_uptime_get_32(), .type = type, .side = side,
-        .value = value, .detail = detail, .usb = vbus_present(), .hf = hfxo_active(),
+        .value = value, .detail = detail, .usb = usb, .hf = hfxo_active(),
     };
     if (!first_battery_failure.type && !history[next].usb && side == 1 &&
         (type == 'D' || (type == 'C' && value) ||
@@ -68,6 +63,7 @@ static void note(char type, uint8_t side, uint8_t value, uint8_t detail) {
         count++;
     }
     k_spin_unlock(&history_lock, key);
+    rail_note(type, side, value, detail, usb);
 }
 
 static int radio_init(void) {
@@ -82,17 +78,12 @@ static int radio_init(void) {
         }
     }
 
-    struct onoff_manager *mgr = z_nrf_clock_control_get_onoff(CLOCK_CONTROL_NRF_SUBSYS_HF);
-    if (mgr) {
-        /* 完了状態は USB から問い合わせた時だけ読む。ここで待たない。 */
-        sys_notify_init_spinwait(&client.notify);
-        request_status = onoff_request(mgr, &client);
-    }
+    rail_boot(boot_reason, boot_streak, prior_fault);
     note('B', 0, boot_streak, 0);
     return 0;
 }
 
-/* ドライバーは PRE_KERNEL_1 で初期化済み。BLE、USB の初期化より前に要求。 */
+/* 起動要因を記録する。USB と BLE の初期化より前。 */
 SYS_INIT(radio_init, POST_KERNEL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT);
 
 static uint8_t peer_side(struct bt_conn *conn) {
@@ -133,16 +124,22 @@ ZMK_SUBSCRIPTION(radio_guard_usb, zmk_usb_conn_state_changed);
 
 /* USB 読み取り専用。radio は状態、radio 0 〜 radio f は新しい順の詳細。 */
 void radio_guard_read(const char *cmd, char *out, size_t size) {
+    if (!strcmp(cmd, "radio meta") || !strcmp(cmd, "radio origin")) {
+        rail_meta(!strcmp(cmd, "radio origin"), out, size);
+        return;
+    }
+    if (!strcmp(cmd, "radio rail") || !strcmp(cmd, "radio prior")) {
+        rail_report(!strcmp(cmd, "radio prior"), out, size);
+        return;
+    }
     if (!strcmp(cmd, "radio")) {
-        int result = request_status;
-        if (request_status >= 0 && sys_notify_fetch_result(&client.notify, &result)) {
-            result = -EAGAIN;
-        }
+        int status = clock_control_get_status(DEVICE_DT_GET(DT_NODELABEL(clock)),
+                                              CLOCK_CONTROL_NRF_SUBSYS_HF);
         k_spinlock_key_t key = k_spin_lock(&history_lock);
         int entries = count;
         k_spin_unlock(&history_lock, key);
-        snprintf(out, size, "ok radio 1 %d %d %d %d %u %d %d %u %d %d",
-                 request_status, result, (int)hfxo_active(), (int)vbus_present(),
+        snprintf(out, size, "ok radio 2 %d %d %d %d %u %d %d %u %d %d",
+                 status, rail_lf_source(), (int)hfxo_active(), (int)vbus_present(),
                  (unsigned)boot_reason, boot_streak, prior_fault, (unsigned)k_uptime_get_32(),
                  entries, (int)zmk_endpoint_get_selected().transport);
         return;

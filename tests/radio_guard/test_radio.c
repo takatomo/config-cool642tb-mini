@@ -40,11 +40,14 @@ struct zmk_usb_conn_state_changed { int conn_state; };
 typedef struct zmk_usb_conn_state_changed zmk_event_t;
 struct k_spinlock { int held; };
 typedef int k_spinlock_key_t;
-struct onoff_client { int notify; };
-struct onoff_manager { int references; };
-static struct onoff_manager manager;
 static unsigned ms;
-static int scenario, requests, ready, hf, usb, streak, pending;
+static int scenario, hf, usb, streak, lf, control_state, events;
+#define DEVICE_DT_GET(node) 1
+#define DT_NODELABEL(name) 1
+static int clock_control_get_status(int device, int subsys) {
+    assert(device==1 && subsys==CLOCK_CONTROL_NRF_SUBSYS_HF);
+    return control_state;
+}
 static struct { int transport; } endpoint = {1};
 #define zmk_endpoint_get_selected() endpoint
 static unsigned k_uptime_get_32(void) { return ms; }
@@ -60,24 +63,17 @@ static int nrf_clock_hf_is_running(int dev, int type) {
 static int nrf_power_usbregstatus_vbusdet_get(int dev) { return usb; }
 static int nrf_power_resetreas_get(int dev) { return 128; }
 static int nrf_power_gpregret_get(int dev, int idx) { assert(idx==1); return streak; }
-static struct onoff_manager *z_nrf_clock_control_get_onoff(int d) {
-    assert(d==CLOCK_CONTROL_NRF_SUBSYS_HF);
-    return scenario==2 ? NULL : &manager;
+void rail_note(char kind, uint8_t side, uint8_t value, uint8_t detail, bool power) {
+    assert(power==!!usb && !((kind=='C' || kind=='D') && side>2));
+    events++;
 }
-static void sys_notify_init_spinwait(int *n) { *n=9; }
-static int onoff_request(struct onoff_manager *m, struct onoff_client *c) {
-    assert(m==&manager && c->notify==9 && ++requests==1);
-    if (scenario==3) return -EBUSY;
-    m->references++;
-    if (scenario==0) pending=1;
-    else { ready=scenario==4 ? -EIO : 0; hf=!ready; }
-    return 1;
+void rail_report(bool previous, char *out, size_t size) {
+    snprintf(out,size,"ok rail %d",previous);
 }
-static int sys_notify_fetch_result(const int *n, int *v) {
-    assert(*n==9);
-    if (pending) return -EAGAIN;
-    *v=ready;
-    return 0;
+int rail_lf_source(void) { return lf; }
+void rail_boot(uint32_t reset, uint8_t run, int fault) {}
+void rail_meta(bool previous, char *out, size_t size) {
+    snprintf(out,size,"ok meta %d",previous);
 }
 static int bt_conn_get_info(const struct bt_conn *c, struct bt_conn_info *i) {
     i->role=c->role;
@@ -102,21 +98,21 @@ int main(int argc, char **argv) {
     radio_fault_word=RADIO_FAULT_ENCODE(4);
     if (scenario==5) radio_fault_word^=0x100;
     assert(radio_init()==0);
-    assert(requests==(scenario==2 ? 0 : 1));
+    assert(events==1);
     assert(boot_streak==(streak ? 2 : 0));
     assert(prior_fault==(scenario==1 ? 4 : -1));
     assert(!strcmp(read_radio("radio first"),"err radio"));
-    int ack, result, active, bus;
-    assert(sscanf(read_radio("radio"),"ok radio 1 %d %d %d %d",&ack,&result,&active,&bus)==4);
-    assert(bus==usb && active==hf);
-    if (scenario==2 || scenario==3 || scenario==4) {
-        assert(result==(scenario==2 ? -ENODEV : (scenario==3 ? -EBUSY : -EIO)));
-        return 0;
-    }
-    assert(result==(pending ? -EAGAIN : 0));
-    hf=1; pending=0;
-    assert(sscanf(read_radio("radio"),"ok radio 1 %d %d %d %d",&ack,&result,&active,&bus)==4);
-    assert(!result && active==1);
+    int st, low, active, bus;
+    hf = scenario & 1;
+    lf = scenario%3-1;
+    control_state = scenario%4;
+    assert(sscanf(read_radio("radio"),"ok radio 2 %d %d %d %d",&st,&low,&active,&bus)==4);
+    assert(bus==usb && active==hf && st==control_state && low==lf);
+    assert(!strcmp(read_radio("radio rail"),"ok rail 0"));
+    assert(!strcmp(read_radio("radio prior"),"ok rail 1"));
+    assert(!strcmp(read_radio("radio meta"),"ok meta 0"));
+    assert(!strcmp(read_radio("radio origin"),"ok meta 1"));
+    hf=1;
     struct bt_conn host={1,2}, left={0,2}, other={-1,0};
     on_connect(&host,0);
     on_security(&host,2,SECURITY_OK);
@@ -136,7 +132,7 @@ int main(int argc, char **argv) {
     on_security(&host,1,SECURITY_ERROR);
     usb=1;
     for (ms=200;ms<240;ms++) on_interval(&left,24,300,400);
-    assert(count==16 && requests==1 && manager.references==1);
+    assert(count==16 && events>40);
     assert(!strcmp(read_radio("radio first"),"ok radio event 110 D 1 8 2 0 1"));
     assert(!strcmp(read_radio("radio 0"),"ok radio event 239 I 2 24 255 1 1"));
     assert(!strcmp(read_radio("radio f"),"ok radio event 224 I 2 24 255 1 1"));

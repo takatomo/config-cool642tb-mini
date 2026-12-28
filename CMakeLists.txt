@@ -124,7 +124,8 @@ if(CONFIG_NAKANO_CONFIG AND CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
   if(CONFIG_SOC_NRF52840 AND CONFIG_SHIELD_ROBA_R AND CONFIG_NAKANO_CONFIG_HID_USB
      AND "${SHIELD}" STREQUAL "cool642tb-mini_R")
     target_compile_definitions(app PRIVATE TAKATOMO_RADIO_GUARD=1)
-    target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/radio_guard.c)
+    target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/radio_guard.c
+                               ${CMAKE_CURRENT_LIST_DIR}/src/rail_trace.c)
   endif()
   zephyr_link_libraries(-Wl,--wrap=bt_gatt_notify_cb)
   include(${CMAKE_CURRENT_LIST_DIR}/cmake/hid_route.cmake)
