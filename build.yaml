@@ -1,6 +1,4 @@
-# GitHub Actions のビルド一覧。
-# 右手（メイン側）は3機種共通。USB の名前と Bluetooth の名前の初期値は「keyboard」で、
-# Bluetooth の名前は設定アプリ TailTune（app/TailTune.html）で機種ごとに変える。
+# cool642tb-mini 個人版。右手 cool642tb-BT18、左手 cool642tb-BT18-L。
 ---
 include:
   # 右手（メイン側）

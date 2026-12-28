@@ -54,6 +54,11 @@ struct combo_store {
 };
 
 static struct combo_store store;
+/* 設定コマンドは cfg_channel の system workqueue で直列処理する。
+ * 書き込みに成功するまでは、読み取り中の store を変更しない。 */
+static struct combo_store next_store;
+BUILD_ASSERT(NAKANO_COMBO_MAX <= 32, "コンボ候補のビットマスクは32ビットです");
+BUILD_ASSERT(sizeof(store) <= 1024, "コンボの保存枠は1KiB以内です");
 
 /* ---- 判定に使う形（ZMK の combo.c と同じ） ---- */
 struct combo_cfg {
@@ -62,6 +67,7 @@ struct combo_cfg {
     int16_t require_prior_idle_ms;
     int32_t timeout_ms;
     uint32_t layer_mask;
+    char behavior_name[sizeof(((struct nakano_combo *)0)->behavior)];
     struct zmk_behavior_binding behavior;
     bool slow_release;
     uint8_t store_idx; /* store.entries の何番目か */
@@ -137,17 +143,17 @@ DT_INST_FOREACH_CHILD(0, COMBO_CHECK)
 static const struct nakano_combo dt_defaults[] = {
     DT_INST_FOREACH_CHILD_SEP(0, COMBO_DEFAULT, (, ))};
 
-BUILD_ASSERT(ARRAY_SIZE(dt_defaults) <= NAKANO_COMBO_MAX, "既定のコンボは16個まで");
+BUILD_ASSERT(ARRAY_SIZE(dt_defaults) <= NAKANO_COMBO_MAX, "既定コンボが設定枠を超えています");
 
 #else
 static const struct nakano_combo dt_defaults[0];
 #endif
 
-static void set_defaults(void) {
-    memset(&store, 0, sizeof(store));
-    store.version = STORE_VERSION;
+static void set_defaults(struct combo_store *dest) {
+    memset(dest, 0, sizeof(*dest));
+    dest->version = STORE_VERSION;
     for (size_t i = 0; i < ARRAY_SIZE(dt_defaults); i++) {
-        store.entries[i] = dt_defaults[i];
+        dest->entries[i] = dt_defaults[i];
     }
 }
 
@@ -172,7 +178,9 @@ static void rebuild_now(void) {
             c->require_prior_idle_ms = e->prior_idle_ms;
             c->layer_mask = e->layer_mask;
             c->slow_release = e->slow_release;
-            c->behavior.behavior_dev = e->behavior; /* 名前の文字列は store の中にずっと残る */
+            /* 設定画面で変更・削除されても、押下と解放には同じ名前と引数を使う。 */
+            memcpy(c->behavior_name, e->behavior, sizeof(c->behavior_name));
+            c->behavior.behavior_dev = c->behavior_name;
             c->behavior.param1 = e->param1;
             c->behavior.param2 = e->param2;
             c->store_idx = i;
@@ -192,11 +200,16 @@ static void rebuild_now(void) {
 static bool idle(void) { return pressed_keys_count == 0 && active_combo_count == 0; }
 
 static void rebuild_work_handler(struct k_work *work) {
-    if (!idle()) {
-        k_work_reschedule(&rebuild_work, K_MSEC(50));
-        return;
+    /* この単一CPUで、空きの確認と表の入替の間に入力を挟ませない。 */
+    k_sched_lock();
+    bool busy = !idle();
+    if (!busy) {
+        rebuild_now();
     }
-    rebuild_now();
+    k_sched_unlock();
+    if (busy) {
+        k_work_reschedule(&rebuild_work, K_MSEC(50));
+    }
 }
 
 static void request_rebuild(void) {
@@ -204,13 +217,17 @@ static void request_rebuild(void) {
     k_work_reschedule(&rebuild_work, K_NO_WAIT);
 }
 
-static void save_store(void) {
+static int commit_edit(void) {
 #if IS_ENABLED(CONFIG_SETTINGS)
-    int err = settings_save_one("nakano/combos", &store, sizeof(store));
+    int err = settings_save_one("nakano/combos", &next_store, sizeof(next_store));
     if (err) {
         LOG_WRN("failed to save combos: %d", err);
+        return -EIO;
     }
 #endif
+    store = next_store;
+    request_rebuild();
+    return 0;
 }
 
 /* ======================================================================== */
@@ -536,8 +553,8 @@ const struct nakano_combo *nakano_combo_get(int idx) {
     return &store.entries[idx];
 }
 
-int nakano_combo_set(int idx, const struct nakano_combo *c) {
-    if (idx < 0 || idx >= NAKANO_COMBO_MAX) {
+static int validate_combo(const struct nakano_combo *c) {
+    if (!c || c->slow_release > 1 || c->prior_idle_ms < -1) {
         return -EINVAL;
     }
     if (c->key_count < 1 || c->key_count > NAKANO_COMBO_MAX_KEYS) {
@@ -560,27 +577,35 @@ int nakano_combo_set(int idx, const struct nakano_combo *c) {
         zmk_behavior_get_binding(c->behavior) == NULL) {
         return -ENODEV; /* そんな動作（behavior）はない */
     }
-    store.entries[idx] = *c;
-    store.entries[idx].used = 1;
-    save_store();
-    request_rebuild();
     return 0;
+}
+
+int nakano_combo_set(int idx, const struct nakano_combo *c) {
+    if (idx < 0 || idx >= NAKANO_COMBO_MAX) {
+        return -EINVAL;
+    }
+    int err = validate_combo(c);
+    if (err) {
+        return err;
+    }
+    next_store = store;
+    next_store.entries[idx] = *c;
+    next_store.entries[idx].used = 1;
+    return commit_edit();
 }
 
 int nakano_combo_delete(int idx) {
     if (idx < 0 || idx >= NAKANO_COMBO_MAX) {
         return -EINVAL;
     }
-    memset(&store.entries[idx], 0, sizeof(store.entries[idx]));
-    save_store();
-    request_rebuild();
-    return 0;
+    next_store = store;
+    memset(&next_store.entries[idx], 0, sizeof(next_store.entries[idx]));
+    return commit_edit();
 }
 
-void nakano_combo_reset(void) {
-    set_defaults();
-    save_store();
-    request_rebuild();
+int nakano_combo_reset(void) {
+    set_defaults(&next_store);
+    return commit_edit();
 }
 
 /* ---- 起動時：保存された表を読む（なければ既定） ---- */
@@ -598,7 +623,11 @@ static int combos_set(const char *name, size_t len, settings_read_cb read_cb, vo
         return 0;
     }
     for (int i = 0; i < NAKANO_COMBO_MAX; i++) {
-        tmp.entries[i].behavior[sizeof(tmp.entries[i].behavior) - 1] = '\0';
+        const struct nakano_combo *c = &tmp.entries[i];
+        if (c->used > 1 || (c->used && validate_combo(c))) {
+            LOG_WRN("invalid combo at slot %d, keeping defaults", i);
+            return 0;
+        }
     }
     store = tmp;
     return 0;
@@ -618,7 +647,7 @@ static int combo_rt_init(void) {
         active_combos[i].combo_idx = UINT16_MAX;
     }
     k_work_init_delayable(&timeout_task, combo_timeout_handler);
-    set_defaults();
+    set_defaults(&store);
     rebuild_now();
     return 0;
 }

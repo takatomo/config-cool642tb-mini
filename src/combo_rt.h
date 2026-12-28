@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-#define NAKANO_COMBO_MAX 16
+#define NAKANO_COMBO_MAX 20
 #define NAKANO_COMBO_MAX_KEYS 4
 
 /* 1つのコンボ（この形のままフラッシュに保存される） */
@@ -29,4 +29,4 @@ struct nakano_combo {
 const struct nakano_combo *nakano_combo_get(int idx);
 int nakano_combo_set(int idx, const struct nakano_combo *c);
 int nakano_combo_delete(int idx);
-void nakano_combo_reset(void);
+int nakano_combo_reset(void);

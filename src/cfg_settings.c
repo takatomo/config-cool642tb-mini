@@ -51,7 +51,9 @@ LOG_MODULE_REGISTER(nakano_cfg, CONFIG_ZMK_LOG_LEVEL);
 #else
 #define TB_AM_THR_DEF 5
 #endif
-#define TB_RATE_DEF (IS_ENABLED(CONFIG_PMW3610_POLLING_RATE_250) ? 1 : 0)
+/* 単発の移動もすぐ送る。125_SW のままなら TailTune で 125 Hz にも戻せる。 */
+#define TB_RATE_DEF (IS_ENABLED(CONFIG_PMW3610_POLLING_RATE_250) || \
+                     IS_ENABLED(CONFIG_PMW3610_POLLING_RATE_125_SW))
 /* センサーの向きの初期値は、右手の .conf の CONFIG_PMW3610_ORIENTATION_* */
 #define TB_ROT_DEF                                                                                 \
     (IS_ENABLED(CONFIG_PMW3610_ORIENTATION_90)    ? 1                                              \
@@ -75,7 +77,7 @@ static const struct setting_def defs[NS_COUNT] = {
     [NS_TB_CPI] = {"tb.cpi", 200, 3200, CONFIG_PMW3610_CPI, 200, nakano_trackball_settings_changed},
     [NS_TB_SPEED] = {"tb.speed", 10, 400, 100, 1, NULL},
     [NS_TB_ACCEL] = {"tb.accel", 0, 10, 0, 1, NULL},
-    [NS_TB_AM_ON] = {"tb.am_on", 0, 1, 1, 1, nakano_trackball_settings_changed},
+    [NS_TB_AM_ON] = {"tb.am_on", 0, 1, (TB_AM_LAYER_DEF > 0), 1, nakano_trackball_settings_changed},
     [NS_TB_AM_MS] = {"tb.am_ms", 100, 5000, CONFIG_PMW3610_AUTOMOUSE_TIMEOUT_MS, 50,
                      nakano_trackball_settings_changed},
     [NS_TB_SCROLL_DIV] = {"tb.scroll_div", 2, 64, CONFIG_PMW3610_SCROLL_TICK, 1,
@@ -104,9 +106,9 @@ static const struct setting_def defs[NS_COUNT] = {
     [NS_ENC_INV] = {"enc.inv", 0, 1, 0, 1, NULL},
     [NS_ENC_TAPS] = {"enc.taps", 1, 5, 1, 1, NULL},
     [NS_HOST_JIS] = {"host.jis", 0, 1, CONFIG_NAKANO_HOST_JIS_DEFAULT, 1, NULL},
-    [NS_HOST_IME] = {"host.ime", 0, 1, 0, 1, NULL},
+    [NS_HOST_IME] = {"host.ime", 0, 1, 1, 1, NULL},
     [NS_OS_MAC] = {"os.mac", 0, 1, 0, 1, nakano_os_changed},
-    [NS_OS_SWAP] = {"os.swap", 0, 1, 1, 1, NULL},
+    [NS_OS_SWAP] = {"os.swap", 0, 1, 0, 1, NULL},
     [NS_OS_LAYER] = {"os.layer", 0, 15, 0, 1, nakano_os_changed},
     [NS_PWR_LINK_REST] = {"pwr.link_rest", 0, 1, IS_ENABLED(CONFIG_NAKANO_LINK_REST), 1, nakano_link_settings_changed},
     [NS_PWR_LINK_REST_S] = {"pwr.link_rest_s", 5, 600, NAKANO_LINK_REST_SEC, 1, nakano_link_settings_changed},

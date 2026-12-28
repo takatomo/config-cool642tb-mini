@@ -64,7 +64,7 @@
         spi-max-frequency = <2000000>;
         irq-gpios = <&gpio0 2 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
         /* オートマウスレイヤーとスクロールのレイヤーの初期値（TailTune のトラックボールのタブで変えられる） */
-        automouse-layer = <4>;
+        automouse-layer = <0>; /* 第4層はカーソル操作専用 */
         scroll-layers = <5>;
     };
 };

@@ -117,3 +117,11 @@ if(CONFIG_ARM)
   set_source_files_properties(${nakano_all_sources} TARGET_DIRECTORY app
     PROPERTIES COMPILE_OPTIONS "-Werror=frame-larger-than=256")
 endif()
+
+# 接続先の選択後に英数を送る。右手のキーボードビルドでだけ有効。
+if(CONFIG_NAKANO_CONFIG AND CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+  target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/behavior_bt_english.c)
+  zephyr_link_libraries(-Wl,--wrap=bt_gatt_notify_cb)
+  include(${CMAKE_CURRENT_LIST_DIR}/cmake/hid_route.cmake)
+  cmake_language(DEFER DIRECTORY ${APPLICATION_SOURCE_DIR} CALL takatomo_route_reports)
+endif()

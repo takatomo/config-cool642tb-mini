@@ -144,7 +144,10 @@ static void handle_combo_cmd(char *args, char *reply, size_t size) {
         return;
     }
     if (!strcmp(verb, "reset")) {
-        nakano_combo_reset();
+        if (nakano_combo_reset()) {
+            snprintf(reply, size, "err combo save");
+            return;
+        }
         snprintf(reply, size, "ok combo reset");
         return;
     }
@@ -162,7 +165,10 @@ static void handle_combo_cmd(char *args, char *reply, size_t size) {
         return;
     }
     if (!strcmp(verb, "del")) {
-        nakano_combo_delete(idx);
+        if (nakano_combo_delete(idx)) {
+            snprintf(reply, size, "err combo save");
+            return;
+        }
         snprintf(reply, size, "ok combo %ld 0", idx);
         return;
     }
@@ -208,6 +214,10 @@ static void handle_combo_cmd(char *args, char *reply, size_t size) {
     c.param2 = (uint32_t)strtoul(f[7], NULL, 0);
 
     int err = nakano_combo_set(idx, &c);
+    if (err == -EIO) {
+        snprintf(reply, size, "err combo save");
+        return;
+    }
     if (err == -ENODEV) {
         snprintf(reply, size, "err combo unknown behavior");
         return;

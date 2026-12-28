@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TailTune（BobTail / BobTailESC / cool642tb-mini の設定）</title>
+<title>TailTune ｜ cool642tb-mini 個人版・第18版</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -267,7 +267,7 @@
 <body>
 <header>
   <div class="bar">
-    <h1 id="title">TailTune</h1>
+    <h1 id="title">TailTune <small style="color:var(--mut);font-size:0.68em">個人版 18</small></h1>
     <span class="who"><span class="dot" id="dot"></span><span id="status">未接続</span><button id="fwBadge" class="fw-badge" hidden></button></span>
     <span class="spacer"></span>
     <button id="reportBtn" class="report-btn" title="不具合の報告や、ほしい機能を送れます（GitHub に公開されます）">不具合・要望</button>
@@ -341,13 +341,20 @@
   <div class="ctl" style="justify-content:flex-end"><button id="guideSkip">あとで</button><button id="guideBack">戻る</button><button class="primary" id="guideNext">次へ</button></div>
 </dialog>
 <main>
+  <details class="card">
+    <summary style="cursor:pointer;font-weight:700">個人配列の使い方　·　6 層と 18 組の同時押し</summary>
+    <p>Tab ＋ Space で矢印層。H J K L が ← ↓ ↑ →、U が Page Down、I が Page Up です。接続先は、B → V → C → X → Z の順に 0 → 4 です。</p>
+    <p>セミコロンを保持すると数字層です。層が切り替わってから P を押すと Num Lock、同時に押すとボールでスクロールできます。J ＋ K は 1 回で英数、2 回でかなです。</p>
+    <p>記号層の H J K L は丸・波・角・山括弧です。1 回で開き、2 回で閉じ、3 回でペアの中に移ります。行挿入は 2 回で下、3 回で上です。</p>
+    <p>個人版のマクロとタップダンスの内容はソースに保存しています。この画面の編集枠は追加用です。初期化後に配列を戻すときは、このページの「ファーム」タブにある個人版を使ってください。</p>
+  </details>
   <div id="notConnected" class="card preview-banner">
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:260px">
         <b>キーボードにつながっていません。</b>下のタブで設定の内容を見られます（変更はできません）。
         <ul class="banner-list">
-          <li>つなぎ方：キーボードを USB か Bluetooth で PC につなぎ、Chrome か Edge で「キーボードに接続」を押します。</li>
-          <li>Bluetooth のときは、選ぶ画面に「Unknown Device (1D50:615E)」と出ます。それがこのキーボードです。</li>
+          <li>右手（cool642tb-BT18）を USB でつなぎ、Chrome か Edge で「キーボードに接続」を押します。</li>
+          <li>Bluetooth では入力だけができます。設定を変えるときは右手を USB でつないでください。</li>
           <li id="pvFw">新しいファームは「ファーム」タブからダウンロードできます。</li>
         </ul>
       </div>
@@ -660,7 +667,7 @@
   <section class="tab" id="tab-combo">
     <div class="card">
       <h2>コンボ（同時押し）</h2>
-      <p class="desc">決めたキーを同時に押すと、別のキー、日本語入力の切り替え、マウスのクリック、レイヤーの切り替え、マクロなどになります。最大 <span id="comboMax">16</span> 個、1つにつきキー 4 個まで。</p>
+      <p class="desc">決めたキーを同時に押すと、別のキー、日本語入力の切り替え、マウスのクリック、レイヤーの切り替え、マクロなどになります。最大 <span id="comboMax">20</span> 個、1つにつきキー 4 個まで。</p>
       <div id="comboNone" class="note" style="margin:0 0 10px" hidden>いまのファームでは、コンボを変更できません。先に「ファーム」のタブの新しいファームを右手に書き込んでください。</div>
       <table class="combos"><tbody id="comboList"></tbody></table>
       <div class="ctl" style="margin-top:12px">
@@ -793,7 +800,7 @@
       <p class="desc">左手のキーが効かない・左右がつながらないときに使います。右手と左手は、お互いの「ペアリングの記録」（相手の住所と合言葉）を保存していて、片方だけ消えたり古くなったりすると、つながらなくなります。ここで左右の記録を両方消すと、つなぎ直せます（設定の初期化のファームを書き込む必要はありません）。キーマップや設定は消えません。</p>
       <div class="row"><label class="name">1. 左手の記録を消す</label>
         <div class="ctl"><button id="pairLeft">左手の記録を消す</button><span class="val" id="pairLeftNote"></span></div>
-        <div class="help">左手だけを USB ケーブルで PC につないでから押します（右手は外しておくと選びやすくなります）。出てきた一覧から「keyboard_L」（古いファームでは「cool642tb-mini_L」）という左手のポートを選びます。左手は記録を消したあと再起動します。電池で使っているときは、この命令は届きません。</div></div>
+        <div class="help">左手だけを USB ケーブルで PC につないでから押します（右手は外しておくと選びやすくなります）。出てきた一覧から「cool642tb-BT18-L」という左手のポートを選びます。左手は記録を消したあと再起動します。電池で使っているときは、この命令は届きません。</div></div>
       <div class="row"><label class="name">2. 右手の記録を消す</label>
         <div class="ctl"><button id="pairRight">右手の記録を消す</button><span class="val" id="pairRightNote"></span></div>
         <div class="help">右手にこの画面でつないでから押します。右手は左手の記録を消して再起動するので、いったん接続が切れます。再起動した右手が、近くで待っている左手を見つけて、自動でつなぎ直します。</div></div>
@@ -981,7 +988,7 @@
     <div class="card">
       <h2>最初の設定ガイド</h2>
       <p class="desc">PC の配列（US / JIS）、Windows か Mac か、ポインタの速さを順に聞いて、まとめて設定します。はじめてつないだときにも出ます。</p>
-      <button id="guideOpen">ガイドを開く</button>
+      <button id="guideOpen">ガイドを開く</button><p class="desc">個人配列は接続先 0〜2 が Mac、3・4 が Windows です。Ctrl と ⌘ は入れ替えずに使います。</p>
     </div>
     <div class="card">
       <h2>すべて既定に戻す</h2>
@@ -2181,10 +2188,10 @@ const PROTOCOL_COMBO_SAVE = 9; // これより前のファームは、コンボ�
 const PROTOCOL_STUDIO = 3; // この版数から：キーマップの編集・センサーの見え方（版数 4 から：長押しの判定・画像の明るさ）
 const HID_FILTER = { usagePage: 0xFF4E, usage: 0x01 };
 const REPORT_SIZE = 32;
-const LAYER_NAMES = ['ベース', 'FUNCTION', 'NUM', 'ARROW', 'MOUSE', 'SCROLL', 'レイヤー6', 'レイヤー7'];
+const LAYER_NAMES = ['Mac', 'Windows', 'Numbers', 'Signs', 'Arrow', 'Scroll'];
 // キーの位置（物理配置、1キー=100）とベースレイヤーの表示
 const KEY_POS = [[0,0],[100,0],[200,0],[300,0],[400,0],[800,0],[900,0],[1000,0],[1100,0],[1200,0],[0,100],[100,100],[200,100],[300,100],[400,100],[500,100],[700,100],[800,100],[900,100],[1000,100],[1100,100],[1200,100],[0,200],[100,200],[200,200],[300,200],[400,200],[500,200],[700,200],[800,200],[900,200],[1000,200],[1100,200],[1200,200],[0,300],[100,300],[200,300],[300,300],[400,300],[500,300],[700,300],[800,300],[1200,300]];
-let KEY_LABEL = ["Q","W","E","R","T","Y","U","I","O","P","A\nWin","S","D","F\nL4","G","Ctrl+Y","PrtSc","H","J","K\nL5","L",";","Z\nCtrl","X","C","V","B","Ctrl+Z","Esc","N","M",",",".","/","Tab","ミュート","Win","Alt","Space\nL2","Del\nShift","BS\nShift","Enter\nL1","F4"];
+let KEY_LABEL = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "⌫", "行挿入", "H", "J", "K", "L", ";\nNumbers", "Z", "X", "C", "V", "B", "Tab", "Esc", "N", "M", ",", ".", "-", "地球儀", "⌥ Space", "Signs", "⌘", "Shift", "Space", "Enter", "Ctrl", "Alt"];
 
 // 図に使う物理配置（キーマップを読めたら、キーボードから読んだものに置き換わる）
 let comboLayerIds = null; // キーマップから読んだレイヤーの番号
@@ -2264,14 +2271,172 @@ class Link {
 
 let link = null;
 const comboSafe = () => !link || state.proto >= PROTOCOL_COMBO_SAVE; // コンボを書き込んでも大丈夫なファームか
-const state = { values: {}, combos: [], comboMax: 16, txpwr: null, name: '', proto: 0 };
+const state = { values: {}, combos: [], comboMax: 20, txpwr: null, name: '', proto: 0 };
 
 /* =========================================================================
    選べるキーの一覧と、キーを選ぶ画面（キーマップ・エンコーダー・コンボ・マクロで共通）
    ========================================================================= */
 // 割り当ては { dev, p1, p2 } で表す。dev はキーボードの中での動作の名前（コンボとマクロの命令もこの名前を使う）
 const BIND = (dev, p1 = 0, p2 = 0) => ({ dev, p1: p1 >>> 0, p2: p2 >>> 0 });
-const BEHS = [ // [キーマップでの名前, キーボードの中での名前, ZMK Studio での表示名]
+const PERSONAL = {
+  "q_smart": [
+    "Q",
+    "Ctrl → 英数",
+    "Q。Ctrl のみを添えると Ctrl+Q の後に英数"
+  ],
+  "c_smart": [
+    "C",
+    "Ctrl → 英数",
+    "C。Ctrl のみを添えると Ctrl+C の後に英数"
+  ],
+  "escape_smart": [
+    "Esc",
+    "英数",
+    "修飾なしで Esc の後に英数"
+  ],
+  "h_smart": [
+    "H",
+    "Ctrl → ⌫",
+    "Windows で Ctrl+H を Backspace に変換"
+  ],
+  "h_left_insert_tap": [
+    "行挿入",
+    "2 下 · 3 上",
+    "2 回で下に、3 回で上に行を挿入（Mac）"
+  ],
+  "h_left_insert_tap_win": [
+    "行挿入",
+    "2 下 · 3 上",
+    "2 回で下に、3 回で上に行を挿入（Windows）"
+  ],
+  "lang_jk_tap": [
+    "英数",
+    "かな",
+    "1 回で英数、2 回でかな"
+  ],
+  "double_click": [
+    "ダブル",
+    "",
+    "ダブルクリック"
+  ],
+  "both_command": [
+    "⌘ ＋ ⌘",
+    "",
+    "左右の Command を同時押し"
+  ],
+  "ctrl_mb1": [
+    "Ctrl＋左",
+    "",
+    "Ctrl ＋ 左クリック（保持でドラッグ）"
+  ],
+  "alt_mb1": [
+    "Alt＋左",
+    "",
+    "Alt ＋ 左クリック（保持でドラッグ）"
+  ],
+  "dot_comma_tap": [
+    ".",
+    "2 回で ,",
+    "テンキーの小数点、2 回でカンマ"
+  ],
+  "single_quote_tap": [
+    "'",
+    "''",
+    "1 回で一重引用符、2 回でペア"
+  ],
+  "double_quote_tap": [
+    "\"",
+    "\"\"",
+    "1 回で二重引用符、2 回でペア"
+  ],
+  "plus_tap": [
+    "+",
+    "空白 · ++",
+    "+　2 回で前後に空白、3 回で連続入力"
+  ],
+  "minus_tap": [
+    "-",
+    "空白 · --",
+    "-　2 回で前後に空白、3 回で連続入力"
+  ],
+  "asterisk_tap": [
+    "*",
+    "空白 · **",
+    "*　2 回で前後に空白、3 回で連続入力"
+  ],
+  "slash_tap": [
+    "/",
+    "空白 · //",
+    "/　2 回で前後に空白、3 回で連続入力"
+  ],
+  "equal_tap": [
+    "=",
+    "空白 · ==",
+    "=　2 回で前後に空白、3 回で連続入力"
+  ],
+  "question_tap": [
+    "?",
+    "空白 · ??",
+    "?　2 回で前後に空白、3 回で連続入力"
+  ],
+  "ampersand_tap": [
+    "&",
+    "空白 · &&",
+    "&　2 回で前後に空白、3 回で連続入力"
+  ],
+  "pipe_tap": [
+    "|",
+    "空白 · ||",
+    "|　2 回で前後に空白、3 回で連続入力"
+  ],
+  "paren_tap": [
+    "()",
+    "3 回で対",
+    "1 回で (、2 回で )、3 回でペアの内側へ"
+  ],
+  "brace_tap": [
+    "{}",
+    "3 回で対",
+    "1 回で {、2 回で }、3 回でペアの内側へ"
+  ],
+  "bracket_tap": [
+    "[]",
+    "3 回で対",
+    "1 回で [、2 回で ]、3 回でペアの内側へ"
+  ],
+  "angle_tap": [
+    "<>",
+    "3 回で対",
+    "1 回で <、2 回で >、3 回でペアの内側へ"
+  ],
+  "bt_sel_0_default": [
+    "BT 0",
+    "Mac",
+    "接続先 0（Mac）に切り替え"
+  ],
+  "bt_sel_1_default": [
+    "BT 1",
+    "Mac",
+    "接続先 1（Mac）に切り替え"
+  ],
+  "bt_sel_2_default": [
+    "BT 2",
+    "Mac",
+    "接続先 2（Mac）に切り替え"
+  ],
+  "bt_sel_3_win": [
+    "BT 3",
+    "Windows",
+    "接続先 3（Windows）に切り替え"
+  ],
+  "bt_sel_4_win": [
+    "BT 4",
+    "Windows",
+    "接続先 4（Windows）に切り替え"
+  ]
+};
+const BEHS = [
+  ...Object.keys(PERSONAL).map(n => [n,n,n]), // [キーマップでの名前, キーボードの中での名前, ZMK Studio での表示名]
   ['kp', 'key_press', 'Key Press'], ['mkp', 'mouse_key_press', 'Mouse Key Press'], ['msc', 'mouse_scroll', 'mouse_scroll'], ['mmv', 'mouse_move', 'mouse_move'],
   ['mo', 'momentary_layer', 'Momentary Layer'], ['tog', 'toggle_layer', 'Toggle Layer'], ['to', 'to_layer', 'To Layer'], ['sl', 'sticky_layer', 'Sticky Layer'],
   ['sk', 'sticky_key', 'Sticky Key'], ['kt', 'key_toggle', 'Key Toggle'], ['mt', 'mod_tap', 'Mod-Tap'], ['lt', 'layer_tap', 'Layer-Tap'],
@@ -2369,6 +2534,7 @@ const layerText = id => { const n = layerLabel(id); return n.startsWith('レイ�
 // { main: 大きい字, sub: 小さい字, cls, text: 文章の中で使う言い方 }。知らない動作は null
 function bindLabel({ dev, p1, p2 }) {
   const L = layerLabel, T = layerText, U = usageName, lb = (main, sub, text, cls) => ({ main, sub: sub ?? '', text: text ?? main, cls });
+  if (Object.hasOwn(PERSONAL, dev)) return lb(...PERSONAL[dev]);
   switch (dev) {
     case 'key_press': return p1 === ALT_GRAVE && !state.values['host.jis'] ? lb('半角/全角', 'Alt+`', '半角/全角（Alt+`）') : lb(U(p1));
     case 'mouse_key_press': { const n = buttonNames(p1, MB_NAMES); return lb(n, 'マウス', p1 > 4 ? `マウスの${n}` : n); }
@@ -3049,7 +3215,7 @@ $('tbqStart').onclick = () => tbq.timer ? tbq.stop() : tbq.start();
 /* =========================================================================
    キーマップ（ZMK Studio の公式クライアントで、設定用 HID の上で通信する）
    ========================================================================= */
-const BEH_JA = { 'Key Press': 'キー', 'Momentary Layer': 'レイヤー（押している間）', 'Layer-Tap': 'タップでキー／長押しでレイヤー', 'Mod-Tap': 'タップでキー／長押しで修飾キー',
+const BEH_JA = { ...Object.fromEntries(Object.entries(PERSONAL).map(([k,v]) => [k,v[0]])), 'Key Press': 'キー', 'Momentary Layer': 'レイヤー（押している間）', 'Layer-Tap': 'タップでキー／長押しでレイヤー', 'Mod-Tap': 'タップでキー／長押しで修飾キー',
   'Transparent': '透過（下のレイヤーと同じ）', 'None': 'なし（何もしない）', 'Toggle Layer': 'レイヤーのオン/オフ', 'To Layer': 'レイヤーへ移動', 'Sticky Key': 'ワンショット修飾キー',
   'Sticky Layer': 'ワンショットレイヤー', 'Bluetooth': 'Bluetooth の操作', 'Output Selection': '出力先の切り替え（USB / Bluetooth）', 'Caps Word': 'Caps Word（単語だけ大文字）',
   'Key Repeat': '直前のキーを繰り返す', 'Reset': 'キーボードの再起動', 'Bootloader': '書き込みモード', 'Studio Unlock': 'ZMK Studio のロック解除', 'Key Toggle': 'キーの押しっぱなし切り替え',
@@ -3057,6 +3223,7 @@ const BEH_JA = { 'Key Press': 'キー', 'Momentary Layer': 'レイヤー（押�
   'mouse_move': 'マウスポインタを動かす', 'mouse_scroll': 'マウスのスクロール' };
 // 動作の説明（選んだときに下に出す）
 const BEH_DESC = {
+  ...Object.fromEntries(Object.entries(PERSONAL).map(([k,v]) => [k,v[2]])),
   'Key Press': '押したキーを PC に送ります。修飾キーにチェックすると、そのキーと一緒に押した扱いになります。',
   'Transparent': 'このレイヤーでは何も決めず、下のレイヤーの割り当てを使います。',
   'None': '押しても何も起きません。下のレイヤーの割り当ても使いません。',
@@ -4288,11 +4455,11 @@ $('macTest').onclick = () => mac.test();
    つながっていないとき：設定の内容と使い方を見るだけの表示
    ========================================================================= */
 // 表示に使う既定値（src/cfg_settings.c の既定値と、右手の .conf の値。ファームを変えたらここも合わせる）
-const PREVIEW_DEFAULTS = { 'tb.cpi': 600, 'tb.speed': 100, 'tb.accel': 0, 'tb.am_on': 1, 'tb.am_ms': 800, 'tb.scroll_div': 16, 'tb.scroll_inv': 0, 'tb.smart': 1, 'tb.awake': 0,
+const PREVIEW_DEFAULTS = { 'tb.cpi': 1000, 'tb.speed': 100, 'tb.accel': 0, 'tb.am_on': 0, 'tb.am_ms': 800, 'tb.scroll_div': 16, 'tb.scroll_inv': 0, 'tb.smart': 1, 'tb.awake': 0,
   'tb.squal_min': 0, 'tb.jitter': 0, 'enc.mode': 0, 'enc.inv': 0, 'enc.taps': 1, 'host.jis': 0, 'pwr.sleep_min': 0, 'pwr.link_rest': 1, 'pwr.link_rest_s': 10, 'bat.mode': 0, 'bat.min_mv': 1950, 'bat.max_mv': 2350,
-  'bat.avg': 5, 'led.boot': 1, 'bat.report': 0, 'tb.am_layer': 4, 'tb.scr_modes': 1 << 10, 'tb.rot': 2,
-  'tb.hscroll_inv': 0, 'tb.am_thr': 2, 'tb.rate': 0,
-  'tb.snap': 0, 'tb.am_exit': 0, 'tb.bm_tick': 30, 'tb.gs_thr': 30, 'os.mac': 0, 'os.swap': 1, 'os.layer': 0, 'host.ime': 0 };
+  'bat.avg': 5, 'led.boot': 1, 'bat.report': 0, 'tb.am_layer': 0, 'tb.scr_modes': 1 << 10, 'tb.rot': 2,
+  'tb.hscroll_inv': 0, 'tb.am_thr': 2, 'tb.rate': 1,
+  'tb.snap': 0, 'tb.am_exit': 0, 'tb.bm_tick': 30, 'tb.gs_thr': 30, 'os.mac': 0, 'os.swap': 0, 'os.layer': 0, 'host.ime': 1 };
 const viewPicker = new KeyPicker($('kmpPick'));
 const preview = {
   map: null, layer: 0,
@@ -4327,10 +4494,11 @@ const preview = {
       if (L.fallback) { const [main, sub] = (KEY_LABEL[pos] || '').split('\n'); return { main, sub }; }
       return this.label(L.b[pos]);
     }, () => {}, []);
-    // エンコーダー：一番下のレイヤーは設定 enc.mode（既定は 0 番の組）、ほかは layer-defaults（ここでは表示しない）
-    const pair = m?.encPairs?.length ? [m.encPairs[0], m.encPairs[1]] : null;
-    $('kmpEnc0').textContent = this.layer === 0 && pair ? this.label(pair[0]).main : '▽';
-    $('kmpEnc1').textContent = this.layer === 0 && pair ? this.label(pair[1]).main : '▽';
+    // エンコーダー：基本層は組 0、矢印層は組 8
+    const offset = this.layer === 0 ? 0 : this.layer === 4 ? 16 : -1;
+    const pair = offset >= 0 && m?.encPairs?.length > offset + 1 ? m.encPairs.slice(offset, offset + 2) : null;
+    $('kmpEnc0').textContent = pair ? this.label(pair[0]).main : '▽';
+    $('kmpEnc1').textContent = pair ? this.label(pair[1]).main : '▽';
     $('kmpEncNote').textContent = this.layer === 0 ? '' : '▽ = 下のレイヤーと同じ（レイヤーごとの既定はキーマップのファイルで決まります）';
     $('kmpNote').textContent = m ? 'ファームに入っているキーマップの既定です。キーボードで変更・保存した内容は、接続すると表示されます。'
       : '一番下のレイヤーの既定です（ほかのレイヤーは、ファームを埋め込んだページで表示されます）。';
@@ -4368,13 +4536,13 @@ const preview = {
   },
   show() {
     $('pvFw').textContent = fw?.files?.length
-      ? `新しいファーム：このページには BobTail Firmware（${fw.built} 版）が入っています。「ファーム」タブからダウンロードして書き込めます。`
+      ? `新しいファーム：このページには cool642tb-mini 個人用 BobTail Firmware（${fw.built} 版）が入っています。「ファーム」タブからダウンロードして書き込めます。`
       : '新しいファーム：公開しているページの「ファーム」タブからダウンロードできます。';
     try { this.map = fw?.keymap ? this.parse(fw.keymap) : null; } catch (e) { this.map = null; log(`キーマップの表示に失敗: ${e.message}`, 'ng'); }
     state.values = { ...PREVIEW_DEFAULTS }; bindAll(); showBatLinear();
     this.render(); this.combos(); this.holdTaps(); this.macros();
     viewPicker.show({ scope: 'view', title: '', value: null, onPick: () => toast('割り当てるには、キーボードに接続してください', 2500) });
-    $('btName').value = 'keyboard'; $('btNameBytes').textContent = '';
+    $('btName').value = 'cool642tb-BT18'; $('btNameBytes').textContent = '';
     btp.list = []; btp.memos = []; btp.via = null; btp.active = 0; btp.render();
     document.querySelectorAll('[data-tx] button').forEach(b => b.classList.toggle('on', b.dataset.v === 'default')); $('txNow').textContent = '–';
     this.lock(true);
@@ -5102,7 +5270,7 @@ const pair = {
       if (!confirm(`左手が見つかりました（記録している右手：${m[2]} 個）。\n左手の記録を消して、左手を再起動しますか？`)) return;
       const r = await this.ask(port, 'nkreset split');
       if (r !== 'ok split reset') { this.msg(`消せませんでした（${r ?? '返事なし'}）`, 'ng'); return; }
-      this.msg('左手の記録を消しました。左手は再起動して、つなぎ直しを待っています。次に「2. 右手の記録を消す」を押してください（右手を USB か Bluetooth でこの画面につないでから）。', 'ok');
+      this.msg('左手の記録を消しました。左手は再起動して、つなぎ直しを待っています。次に「2. 右手の記録を消す」を押してください（右手を USB でこの画面につないでから）。', 'ok');
       toast('左手の記録を消しました');
     } catch (e) { this.msg(`左手と通信できませんでした（${e.message}）`, 'ng'); }
     finally { try { await port.close(); } catch {} }
@@ -5468,7 +5636,7 @@ window.addEventListener('beforeunload', e => { if (unsavedWhat().length) { e.pre
   const raw = loadAll;
   loadAll = async function () { await raw(); await loadHtk(); await td.load(); await ko.load(); await bm.load(); await gs.load(); renderHtkList(); renderPrec(); hist.conf = { ...state.values }; hist.show(); if (km.keymap) km.render(); };
   const rawOpen = openDevice;
-  openDevice = async function (device, quiet) { const ok = await rawOpen(device, quiet); if (ok) { hist.clear(); guide.maybeShow(); view.restart(); } return ok; };
+  openDevice = async function (device, quiet) { const ok = await rawOpen(device, quiet); if (ok) { hist.clear(); view.restart(); } return ok; };
   const rawShow = preview.show.bind(preview);
   preview.show = function () {
     td.list = []; ko.rules = []; state.htk = new Map(); hist.clear(); view.stop(); bm.modes = []; gs.list = [];

@@ -47,7 +47,7 @@ LOG_MODULE_DECLARE(nakano_cfg, CONFIG_ZMK_LOG_LEVEL);
 
 #define SLOTS CONFIG_NAKANO_MACRO_SLOTS
 #define STEPS CONFIG_NAKANO_MACRO_STEPS
-#define NAME_MAX 16
+#define MACRO_NAME_MAX 16
 #define WAIT_MAX 10000 /* 1回の「待つ」の上限（ミリ秒） */
 #define TIME_MAX 1000  /* キーを押している時間・手順の間隔の上限（ミリ秒） */
 
@@ -72,7 +72,7 @@ struct mslot {
     uint16_t wait_ms; /* 手順と手順の間隔 */
     uint8_t count;
     uint8_t name_len;
-    char name[NAME_MAX];
+    char name[MACRO_NAME_MAX];
     struct mstep steps[STEPS];
 } __packed;
 
@@ -324,7 +324,7 @@ static int mac_settings_set(const char *name, size_t len, settings_read_cb read_
         return 0; /* 手順の数の上限を変えたファームでは読まない */
     }
     struct mslot m;
-    if (read_cb(cb_arg, &m, sizeof(m)) != sizeof(m) || m.count > STEPS || m.name_len > NAME_MAX) {
+    if (read_cb(cb_arg, &m, sizeof(m)) != sizeof(m) || m.count > STEPS || m.name_len > MACRO_NAME_MAX) {
         return 0;
     }
     for (int i = 0; i < m.count; i++) {
@@ -355,7 +355,7 @@ static int parse_name(const char *s, char *out) {
         return 0;
     }
     size_t len = strlen(s);
-    if (len % 2 || len / 2 > NAME_MAX) {
+    if (len % 2 || len / 2 > MACRO_NAME_MAX) {
         return -EINVAL;
     }
     for (size_t i = 0; i < len / 2; i++) {
@@ -413,7 +413,7 @@ int nakano_macro_cmd(char *args, char *reply, size_t size) {
         return snprintf(reply, size, "err mac syntax");
     }
     if (!strcmp(verb, "info")) {
-        return snprintf(reply, size, "ok mac info %d %d %d %d", SLOTS, STEPS, NAME_MAX, WAIT_MAX);
+        return snprintf(reply, size, "ok mac info %d %d %d %d", SLOTS, STEPS, MACRO_NAME_MAX, WAIT_MAX);
     }
     if (!strcmp(verb, "kinds")) {
         /* kinds [開始] → ok mac kinds <behavior の名前> …（番号の順。入りきらなければ最後に +<続き>） */
@@ -495,7 +495,7 @@ int nakano_macro_cmd(char *args, char *reply, size_t size) {
                 return snprintf(reply, size, "err mac bad step %d", i);
             }
         }
-        char name[NAME_MAX];
+        char name[MACRO_NAME_MAX];
         int nl = parse_name(nm, name);
         if (nl < 0) {
             return snprintf(reply, size, "err mac name");

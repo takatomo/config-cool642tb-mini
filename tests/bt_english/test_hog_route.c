@@ -1,0 +1,154 @@
+/* SPDX-License-Identifier: MIT */
+#include "mock.h"
+
+#define CONFIG_ZMK_POINTING 1
+#include <stddef.h>
+#define CONFIG_ZMK_BLE_KEYBOARD_REPORT_QUEUE_SIZE 20
+#define CONFIG_ZMK_BLE_MOUSE_REPORT_QUEUE_SIZE 20
+#define CONFIG_ZMK_BLE_CONSUMER_REPORT_QUEUE_SIZE 5
+#define CONTAINER_OF(ptr,type,member) ((type*)((char*)(ptr)-offsetof(type,member)))
+#define k_work_delayable_from_work(w) CONTAINER_OF(w,struct k_work_delayable,work)
+#define k_work_init_delayable(w,f) ((w)->handler=(f))
+#define BT_ID_DEFAULT 0
+#define BT_ADDR_LE_ANY (&empty_address)
+
+typedef int bt_addr_le_t;
+static const int empty_address = -1;
+static int addresses[] = {0, 1, 2, 3, 4};
+static struct { struct bt_gatt_attr attrs[14]; } hog_svc;
+static struct k_work_q hog_work_q;
+struct zmk_hid_consumer_report_body { uint16_t key; };
+struct zmk_hid_mouse_report_body { uint8_t buttons; int16_t x, y; };
+static int send_err;
+static int delivered[256], attribute[256], value[256], count;
+static bt_addr_le_t *zmk_ble_profile_address(int n) { return &addresses[n]; }
+static int bt_addr_le_cmp(const int *a, const int *b) { return *a - *b; }
+static struct bt_conn *bt_conn_lookup_addr_le(int id, const int *addr) {
+    for(int i=0;i<CONFIG_BT_MAX_CONN;i++) {
+        if (peers[i].profile==*addr && (peers[i].state || peers[i].refs>1)) return bt_conn_ref(&peers[i]);
+    }
+    return NULL;
+}
+static int bt_gatt_notify_cb(struct bt_conn *c, struct bt_gatt_notify_params *p) {
+    if (send_err || !c->state) { return send_err ? send_err : -ENOTCONN; }
+    assert(count < 256 && !spin_depth);
+    delivered[count] = c->index;
+    attribute[count] = p->attr - hog_svc.attrs;
+    assert(p->len == (attribute[count] == 5 ? sizeof(struct zmk_hid_keyboard_report_body)
+                          : attribute[count] == 9 ? sizeof(struct zmk_hid_consumer_report_body)
+                                                  : sizeof(struct zmk_hid_mouse_report_body)));
+    value[count++] = ((const uint8_t *)p->data)[0];
+    return 0;
+}
+
+#include "../../src/hog_route.inc"
+
+static void released(void) {
+    for (int i=0; i<CONFIG_BT_MAX_CONN; i++) { assert(peers[i].refs==1); }
+}
+
+static void pump(int index) {
+    struct report_route *r=&routes[index];
+    assert(r->count && r->work.handler);
+    r->work.handler(&r->work.work);
+}
+
+static void drain(int index) {
+    int n=0;
+    while (routes[index].count) { assert(++n<=ROUTE_DEPTH); pump(index); }
+}
+
+static void enqueue(int kind,int flags) {
+    struct zmk_hid_keyboard_report_body kb={.modifiers=flags};
+    struct zmk_hid_consumer_report_body media={.key=flags};
+    struct zmk_hid_mouse_report_body mouse={.buttons=flags};
+    int err=kind==0?zmk_hog_send_keyboard_report(&kb)
+                   :kind==1?zmk_hog_send_consumer_report(&media):zmk_hog_send_mouse_report(&mouse);
+    assert(err==0);
+}
+
+int main(void){
+    for (int i=0; i<CONFIG_BT_MAX_CONN; i++) {
+        peers[i]=(struct bt_conn){.refs=1, .state=1, .index=i, .profile=i};
+    }
+    selected_transport=ZMK_TRANSPORT_BLE;
+    selected_profile=0;
+    enqueue(0,3);enqueue(2,7);enqueue(1,99);
+    active_profile=3; // 変更処理中。ここでは旧 endpoint に全解放する
+    enqueue(2,0);enqueue(0,0);enqueue(1,0);
+    selected_profile=3;
+    assert(personal_keyboard_pending(&peers[0]));
+    drain(0);
+    assert(!personal_keyboard_pending(&peers[0]));
+    assert(count==6 && value[0]==3 && value[1]==7 && value[2]==99);
+    for (int i=0;i<6;i++) { assert(delivered[i]==0); if(i>=3)assert(!value[i]); }
+    released();
+
+    // 別のPCへの入力が64件滞留しても、最初のPCに送る全解放を消さない。
+    selected_profile=1;
+    enqueue(0,1);drain(1);enqueue(0,0);
+    send_err=-ENOMEM;pump(1);
+    assert(count==7 && scheduled_delay==10);
+    send_err=0;
+    selected_profile=2;
+    enqueue(2,1);drain(2);
+    for(int i=0;i<ROUTE_DEPTH;i++)enqueue(0,i+1);
+    struct zmk_hid_keyboard_report_body kb={0};
+    struct zmk_hid_mouse_report_body mouse={0};
+    assert(zmk_hog_send_keyboard_report(&kb)==-ENOBUFS);
+    assert(zmk_hog_send_mouse_report(&mouse)==-ENOBUFS);
+    drain(2);assert(delivered[8]==2 && attribute[8]==13 && value[8]==0);
+    selected_profile=1;
+    enqueue(0,4);enqueue(0,0);drain(1);
+    assert(count==12 && delivered[9]==1 && value[9]==0 && value[10]==4 && value[11]==0);
+    released();
+
+    // キーボードに先行入力があるときも、Ctrl/Alt → クリック → 解放の順を守る。
+    for(int mod=1;mod<=4;mod+=3){
+        count=0;enqueue(0,2);enqueue(0,0);enqueue(0,mod);enqueue(2,1);enqueue(2,0);enqueue(0,0);
+        pump(1);pump(1);
+        send_err=-ENOMEM;pump(1);pump(1);assert(count==2);
+        send_err=0;drain(1);
+        assert(count==6 && value[2]==mod && value[3]==1 && value[4]==0 && value[5]==0);
+        assert(attribute[2]==5 && attribute[3]==13 && attribute[4]==13 && attribute[5]==5);
+        count=0;enqueue(0,mod);enqueue(2,1);enqueue(2,0);enqueue(0,0);
+        send_err=-EPERM;drain(1);send_err=0;
+        assert(!count && !routes[1].held); // 修飾キーの通知が失敗し続けても単独クリックを出さない
+    }
+    released();
+
+    // 通知に失敗し続けても、成功した押下の解放は保持する。
+    for(int kind=0;kind<3;kind++){
+        selected_profile=3;count=0;enqueue(kind,1);drain(3);enqueue(kind,0);
+        send_err=-ENOMEM;
+        for(int i=0;i<8;i++)pump(3);
+        assert(routes[3].count==1 && scheduled_delay==250);
+        send_err=0;drain(3);
+        assert(count==2 && value[1]==0 && delivered[1]==3);
+        released();
+
+        // 再試行を待つ途中で切断し、同一アドレスの別接続枠に接続。
+        count=0;enqueue(kind,1);drain(3);enqueue(kind,0);
+        send_err=-ENOMEM;
+        for(int i=0;i<4;i++)pump(3);
+        assert(scheduled_delay==250);
+        peers[3].state=0;
+        personal_routes_disconnected(&peers[3]);
+        assert(scheduled_delay==0);
+        peers[5].profile=3;
+        assert(zmk_hog_send_keyboard_report(&kb)==-ENOTCONN);
+        send_err=0;drain(3);assert(count==1 && peers[3].refs==1);
+        enqueue(kind,1);enqueue(kind,0);drain(5);
+        assert(count==3 && delivered[1]==5 && delivered[2]==5);
+        peers[3].state=1;peers[5].profile=5;
+        released();
+    }
+    assert(security_calls==2);
+    selected_transport=ZMK_TRANSPORT_USB;
+    assert(zmk_hog_send_keyboard_report(&kb)==-ENOTCONN);
+    selected_transport=ZMK_TRANSPORT_BLE;
+    addresses[3]=-1;
+    assert(zmk_hog_send_keyboard_report(&kb)==-ENOTCONN);
+    released();
+    puts("接続別送信・解放順序・満杯・Ctrl/Altクリック・再試行・切断後の別枠再接続が合格しました");
+}
