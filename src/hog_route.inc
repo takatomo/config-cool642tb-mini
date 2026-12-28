@@ -7,6 +7,29 @@
  */
 #include <zmk/endpoints.h>
 
+/* Zephyr では、切断後も参照が残っている枠がアドレス検索で先に見つかり得る。
+ * profile の接続判定・英数・全 HID 送信で、同じ接続済みの PC を探す。 */
+struct host_search {
+    const bt_addr_le_t *addr;
+    struct bt_conn *found;
+};
+
+static void match_connected_host(struct bt_conn *conn, void *data) {
+    struct host_search *search = data;
+    struct bt_conn_info info;
+    if (!search->found && !bt_addr_le_cmp(bt_conn_get_dst(conn), search->addr) &&
+        !bt_conn_get_info(conn, &info) && info.id == BT_ID_DEFAULT &&
+        info.role == BT_CONN_ROLE_PERIPHERAL && info.state == BT_CONN_STATE_CONNECTED) {
+        search->found = bt_conn_ref(conn);
+    }
+}
+
+struct bt_conn *personal_connected_host(const bt_addr_le_t *addr) {
+    struct host_search search = {.addr = addr};
+    bt_conn_foreach(BT_CONN_TYPE_LE, match_connected_host, &search);
+    return search.found;
+}
+
 enum report_kind { KEYBOARD_REPORT, CONSUMER_REPORT, MOUSE_REPORT, REPORT_KINDS };
 
 union report_body {
@@ -17,7 +40,7 @@ union report_body {
 
 struct packet {
     union report_body body;
-    uint8_t kind;
+    uint8_t kind, expected_mods;
 };
 
 /* GATT の属性は原本の hog.c と同じ。CMake 側でファイルの版を検証する。 */
@@ -38,11 +61,18 @@ struct report_route {
     uint8_t head, count, failures;
     uint8_t held; /* この接続で最後に通知できた各種の押下状態 */
     uint8_t input; /* この接続に対する最新の入力状態 */
+    uint8_t sent_mods, sent_buttons, blocked_buttons;
     bool initialized, lost, overflowing, wait_key_up;
 };
 
 static struct k_spinlock route_lock;
 static struct report_route routes[CONFIG_BT_MAX_CONN];
+
+static void clear_route_input(struct report_route *r) {
+    r->input = r->held = 0;
+    r->sent_mods = r->sent_buttons = r->blocked_buttons = 0;
+    r->wait_key_up = r->overflowing = false;
+}
 
 bool personal_keyboard_pending(struct bt_conn *conn) {
     struct report_route *r = &routes[bt_conn_index(conn)];
@@ -58,8 +88,7 @@ void personal_routes_disconnected(struct bt_conn *conn) {
     k_spinlock_key_t key = k_spin_lock(&route_lock);
     bool mine = r->conn == conn;
     r->lost = true;
-    r->held = r->input = 0;
-    r->wait_key_up = false;
+    clear_route_input(r);
     k_spin_unlock(&route_lock, key);
     if (mine) {
         k_work_reschedule_for_queue(&hog_work_q, &r->work, K_NO_WAIT);
@@ -121,6 +150,9 @@ static void flush_reports(struct k_work *work) {
         recover_releases(r);
     }
     if (r->lost || !r->count) {
+        if (r->lost) {
+            clear_route_input(r);
+        }
         r->count = r->failures = 0;
         r->conn = NULL;
         k_spin_unlock(&route_lock, key);
@@ -128,6 +160,16 @@ static void flush_reports(struct k_work *work) {
         return;
     }
     struct packet msg = r->ring[r->head];
+    if (msg.kind == MOUSE_REPORT) {
+        /* 切断中に修飾キーを押した場合も、クリック単独にはしない。移動や既に
+         * 送ったボタンの解放は止めず、抑えたボタンは離すまで再送しない。 */
+        uint8_t buttons = msg.body.mouse.buttons;
+        r->blocked_buttons &= buttons;
+        if (msg.expected_mods != r->sent_mods) {
+            r->blocked_buttons |= buttons & ~r->sent_buttons;
+        }
+        msg.body.mouse.buttons &= ~r->blocked_buttons;
+    }
     k_spin_unlock(&route_lock, key);
 
     struct bt_gatt_notify_params params = {
@@ -145,11 +187,24 @@ static void flush_reports(struct k_work *work) {
     int delay = 0;
     key = k_spin_lock(&route_lock);
     if (r->lost || !connected) {
-        r->count = r->input = r->held = 0;
-        r->overflowing = r->wait_key_up = false;
+        r->count = 0;
+        clear_route_input(r);
     } else {
-        if (!err) {
-            r->held = update_held(r->held, msg.kind, &msg.body);
+        /* 未購読のポインター・メディアで全打鍵を失わない。送信済みの
+         * 押下がある間は、解放の再試行を優先する。 */
+        bool unsupported = err == -EINVAL && msg.kind != KEYBOARD_REPORT &&
+                           !(r->held & BIT(msg.kind));
+        if (!err || unsupported) {
+            if (!err) {
+                r->held = update_held(r->held, msg.kind, &msg.body);
+                if (msg.kind == KEYBOARD_REPORT) {
+                    r->sent_mods = msg.body.keyboard.modifiers;
+                } else if (msg.kind == MOUSE_REPORT) {
+                    r->sent_buttons = msg.body.mouse.buttons;
+                }
+            } else if (msg.kind == MOUSE_REPORT) {
+                r->blocked_buttons |= msg.body.mouse.buttons;
+            }
             r->head = (r->head + 1) % ROUTE_DEPTH;
             r->count--;
             r->failures = 0;
@@ -187,17 +242,17 @@ static int enqueue_report(uint8_t kind, const void *body) {
     if (!bt_addr_le_cmp(&addr, BT_ADDR_LE_ANY)) {
         return -ENOTCONN;
     }
-    struct bt_conn *conn = bt_conn_lookup_addr_le(BT_ID_DEFAULT, &addr);
+    struct bt_conn *conn = personal_connected_host(&addr);
     if (!conn) {
         return -ENOTCONN;
     }
     struct report_route *r = &routes[bt_conn_index(conn)];
-    struct bt_conn_info info;
-    if (bt_conn_get_info(conn, &info) || info.state != BT_CONN_STATE_CONNECTED) {
+    k_spinlock_key_t key = k_spin_lock(&route_lock);
+    if (r->lost && r->count) {
+        k_spin_unlock(&route_lock, key);
         bt_conn_unref(conn);
         return -ENOTCONN;
     }
-    k_spinlock_key_t key = k_spin_lock(&route_lock);
     r->input = update_held(r->input, kind, body);
     if (r->wait_key_up || r->count == ROUTE_DEPTH) {
         r->wait_key_up = r->input != 0;
@@ -217,6 +272,11 @@ static int enqueue_report(uint8_t kind, const void *body) {
     }
     struct packet *item = &r->ring[(r->head + r->count) % ROUTE_DEPTH];
     item->kind = kind;
+    /* endpoint の切替で report がクリアされた後も物理修飾キーの保持を確認。 */
+    if (kind == MOUSE_REPORT) {
+        item->expected_mods = zmk_hid_get_keyboard_report()->body.modifiers |
+                              zmk_hid_get_explicit_mods();
+    }
     memcpy(&item->body, body, report_types[kind].size);
     r->count++;
     k_spin_unlock(&route_lock, key);

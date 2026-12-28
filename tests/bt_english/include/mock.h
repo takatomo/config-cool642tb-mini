@@ -148,8 +148,8 @@ typedef int bt_security_t;
 enum bt_security_err { BT_SECURITY_ERR_SUCCESS, BT_SECURITY_ERR_AUTH_FAIL };
 #define BT_SECURITY_L2 2
 #define BT_CONN_STATE_CONNECTED 1
-struct bt_conn { int index, profile, refs, state, security; bool subscribed; };
-struct bt_conn_info { int state; };
+struct bt_conn { int index, profile, refs, state, security; bool subscribed; int id, role; };
+struct bt_conn_info { int state, id, role; };
 struct bt_conn_cb {
     void (*connected)(struct bt_conn *, uint8_t);
     void (*disconnected)(struct bt_conn *, uint8_t);
@@ -179,6 +179,8 @@ static void bt_conn_unref(struct bt_conn *c) { assert(c->refs > 0); c->refs--; }
 static uint8_t bt_conn_index(const struct bt_conn *c) { return c->index; }
 static int bt_conn_get_info(const struct bt_conn *c, struct bt_conn_info *i) {
     i->state = c->state;
+    i->id = c->id;
+    i->role = c->role;
     return 0;
 }
 static const int *bt_conn_get_dst(const struct bt_conn *c) { return &c->profile; }

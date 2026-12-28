@@ -10,6 +10,8 @@
 #define k_work_delayable_from_work(w) CONTAINER_OF(w,struct k_work_delayable,work)
 #define k_work_init_delayable(w,f) ((w)->handler=(f))
 #define BT_ID_DEFAULT 0
+#define BT_CONN_TYPE_LE 1
+#define BT_CONN_ROLE_PERIPHERAL 1
 #define BT_ADDR_LE_ANY (&empty_address)
 
 typedef int bt_addr_le_t;
@@ -19,17 +21,26 @@ static struct { struct bt_gatt_attr attrs[14]; } hog_svc;
 static struct k_work_q hog_work_q;
 struct zmk_hid_consumer_report_body { uint16_t key; };
 struct zmk_hid_mouse_report_body { uint8_t buttons; int16_t x, y; };
-static int send_err;
+struct zmk_hid_keyboard_report { struct zmk_hid_keyboard_report_body body; };
+static struct zmk_hid_keyboard_report physical;
+static uint8_t explicit_mods;
+static struct zmk_hid_keyboard_report *zmk_hid_get_keyboard_report(void) { return &physical; }
+static uint8_t zmk_hid_get_explicit_mods(void) { return explicit_mods; }
+static int send_err, unsupported_attr;
 static int delivered[256], attribute[256], value[256], count;
 static bt_addr_le_t *zmk_ble_profile_address(int n) { return &addresses[n]; }
 static int bt_addr_le_cmp(const int *a, const int *b) { return *a - *b; }
-static struct bt_conn *bt_conn_lookup_addr_le(int id, const int *addr) {
+static void bt_conn_foreach(int type, void (*visit)(struct bt_conn *, void *), void *data) {
+    assert(type==BT_CONN_TYPE_LE);
     for(int i=0;i<CONFIG_BT_MAX_CONN;i++) {
-        if (peers[i].profile==*addr && (peers[i].state || peers[i].refs>1)) return bt_conn_ref(&peers[i]);
+        if (peers[i].state || peers[i].refs>1) {
+            visit(bt_conn_ref(&peers[i]),data);
+            bt_conn_unref(&peers[i]);
+        }
     }
-    return NULL;
 }
 static int bt_gatt_notify_cb(struct bt_conn *c, struct bt_gatt_notify_params *p) {
+    if (unsupported_attr && p->attr==&hog_svc.attrs[unsupported_attr]) return -EINVAL;
     if (send_err || !c->state) { return send_err ? send_err : -ENOTCONN; }
     assert(count < 256 && !spin_depth);
     delivered[count] = c->index;
@@ -62,6 +73,7 @@ static void enqueue(int kind,int flags) {
     struct zmk_hid_keyboard_report_body kb={.modifiers=flags};
     struct zmk_hid_consumer_report_body media={.key=flags};
     struct zmk_hid_mouse_report_body mouse={.buttons=flags};
+    if(kind==0) physical.body.modifiers=explicit_mods=flags;
     int err=kind==0?zmk_hog_send_keyboard_report(&kb)
                    :kind==1?zmk_hog_send_consumer_report(&media):zmk_hog_send_mouse_report(&mouse);
     assert(err==0);
@@ -69,7 +81,7 @@ static void enqueue(int kind,int flags) {
 
 int main(void){
     for (int i=0; i<CONFIG_BT_MAX_CONN; i++) {
-        peers[i]=(struct bt_conn){.refs=1, .state=1, .index=i, .profile=i};
+        peers[i]=(struct bt_conn){.refs=1, .state=1, .index=i, .profile=i, .role=BT_CONN_ROLE_PERIPHERAL};
     }
     selected_transport=ZMK_TRANSPORT_BLE;
     selected_profile=0;
@@ -135,12 +147,51 @@ int main(void){
         peers[3].state=0;
         personal_routes_disconnected(&peers[3]);
         assert(scheduled_delay==0);
-        peers[5].profile=3;
         assert(zmk_hog_send_keyboard_report(&kb)==-ENOTCONN);
+        peers[5].profile=3;
+        peers[5].id=1;
+        assert(zmk_hog_send_keyboard_report(&kb)==-ENOTCONN);
+        peers[5].id=0;peers[5].role=0; // 左手との接続には送らない
+        assert(zmk_hog_send_keyboard_report(&kb)==-ENOTCONN);
+        peers[5].role=BT_CONN_ROLE_PERIPHERAL;
+        int mod=kind==0 ? 1 : 4;
+        enqueue(0,mod); // 古い接続の参照が残る間に新しい枠へ修飾キーを送る
+        assert(routes[5].count==1 && routes[3].count==1);
         send_err=0;drain(3);assert(count==1 && peers[3].refs==1);
-        enqueue(kind,1);enqueue(kind,0);drain(5);
-        assert(count==3 && delivered[1]==5 && delivered[2]==5);
+        enqueue(2,1);enqueue(2,0);enqueue(0,0);drain(5);
+        assert(count==5 && attribute[1]==5 && value[1]==mod && attribute[2]==13 && value[2]==1);
+        for(int i=1;i<5;i++)assert(delivered[i]==5);
+        assert(value[3]==0 && value[4]==0);
+        personal_routes_disconnected(&peers[5]);
         peers[3].state=1;peers[5].profile=5;
+        released();
+    }
+    // 押下が無線切断中に起こったとき。押したままのボタンを後で復活させない。
+    for (int mod=1;mod<=128;mod<<=1) {
+        count=0;peers[3].state=0;personal_routes_disconnected(&peers[3]);
+        physical.body.modifiers=explicit_mods=mod;
+        assert(zmk_hog_send_keyboard_report(&physical.body)==-ENOTCONN);
+        peers[3].state=1;
+        physical.body.modifiers=0; // ZMK が接続時に report を消しても保持は残る
+        enqueue(2,1);enqueue(0,0);enqueue(2,1);enqueue(2,0);enqueue(2,1);enqueue(2,0);
+        drain(3);assert(count==6);
+        for(int i=0;i<6;i++)assert(value[i]==(i==4));
+        count=0;
+        enqueue(0,mod);enqueue(2,1);enqueue(0,0);enqueue(2,1);enqueue(2,0);
+        drain(3);assert(count==5 && value[1]==1 && value[3]==1 && !value[4]);
+        assert(!routes[3].held);
+    }
+    // マウス・メディアのみ未購読でも、保持中の修飾キーと後続の打鍵は守る。
+    for(int kind=1;kind<=2;kind++){
+        count=0;unsupported_attr=kind==1 ? 9 : 13;
+        enqueue(0,1);enqueue(kind,1);enqueue(kind,0);enqueue(0,3);enqueue(0,0);drain(3);
+        assert(count==3 && value[0]==1 && value[1]==3 && value[2]==0);
+        unsupported_attr=0;
+        enqueue(kind,1);drain(3);
+        unsupported_attr=kind==1 ? 9 : 13;
+        enqueue(kind,0);for(int i=0;i<5;i++)pump(3);
+        assert(routes[3].held==BIT(kind) && routes[3].count==1);
+        unsupported_attr=0;drain(3);assert(count==5 && value[4]==0);
         released();
     }
     assert(security_calls==2);
