@@ -47,8 +47,9 @@ static int peripheral_slot_index_for_conn(struct bt_conn *conn) { return conn->s
 static void release_peripheral_input_subs(struct bt_conn *conn) { cleared++; }
 static int release_peripheral_slot_for_conn(struct bt_conn *conn) {
     released++;
+    if (conn->slot < 0 || conn->slot >= ZMK_SPLIT_BLE_PERIPHERAL_COUNT) return -EINVAL;
     conn->slot = -EINVAL;
-    return -EINVAL;
+    return 0;
 }
 static int start_scanning(void) { rescanned++; return 0; }
 static int k_msgq_put(int *q, struct peripheral_event_wrapper *event, int timeout) {
@@ -130,7 +131,7 @@ int main(void) {
     struct bt_conn left = {0};
     int before = sent;
     split_central_disconnected(&left, 0);
-    assert(sent == before + 1 && scheduled == sent && pending.source == 0);
+    assert(left.slot == -EINVAL && sent == before + 1 && scheduled == sent && pending.source == 0);
     assert(!receive_battery(pending.source, pending.event) && peripheral_battery_levels[0] == 0);
     assert(cleared == 2 && released == 2 && notified == 2 && rescanned == 2);
     printf("OK: %d slot(s), 513 sender and 256 receiver IDs, notify/read/unsubscribe, "

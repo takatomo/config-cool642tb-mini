@@ -14,6 +14,9 @@
 
 #include "nakano_cfg.h"
 #include "cfg_channel.h"
+#ifdef TAKATOMO_RADIO_GUARD
+#include "radio_guard.h"
+#endif
 #include "ball_rt.h"
 
 int nakano_split_cmd(const char *args, char *reply, size_t size); /* split_forget.c */
@@ -534,7 +537,14 @@ static void channel_work_handler(struct k_work *work) {
                 char reply[NAKANO_CFG_REPLY_MAX];
                 ch->line[ch->line_len] = '\0';
                 cur_via_ble = ch->via_ble;
-                nakano_cfg_handle_line(ch->line, reply, sizeof(reply));
+#ifdef TAKATOMO_RADIO_GUARD
+                if (!ch->via_ble && (!strcmp(ch->line, "radio") || !strncmp(ch->line, "radio ", 6))) {
+                    radio_guard_read(ch->line, reply, sizeof(reply));
+                } else
+#endif
+                {
+                    nakano_cfg_handle_line(ch->line, reply, sizeof(reply));
+                }
                 if (reply[0]) {
                     send_reply(ch, reply);
                 }

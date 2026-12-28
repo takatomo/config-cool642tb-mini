@@ -21,6 +21,9 @@
 #include <zephyr/sys/reboot.h>
 
 #include <hal/nrf_power.h>
+#ifdef TAKATOMO_RADIO_GUARD
+#include "radio_guard.h"
+#endif
 
 #define CRASH_LIMIT 5
 /* この時間動き続けたら、続けて起きているのではないとみなして数え直す */
@@ -33,7 +36,11 @@
 
 /* Zephyr の弱い定義（__weak）を置き換える。異常を処理する割り込みの中から呼ばれる */
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf) {
+#ifdef TAKATOMO_RADIO_GUARD
+    radio_fault_word = RADIO_FAULT_ENCODE(reason);
+#else
     ARG_UNUSED(reason);
+#endif
     ARG_UNUSED(esf);
 
     uint32_t v = nrf_power_gpregret_get(NRF_POWER, GPREGRET2);
