@@ -1,0 +1,7 @@
+# nakano 設定モジュール：Mac / Windows の切り替え（src/os_mode.c）
+# &nkos 0 = 切り替え、1 = Windows、2 = Mac
+description: Switch between Windows and Mac mode
+
+compatible: "nakano,behavior-os-mode"
+
+include: one_param.yaml

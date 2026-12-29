@@ -1,0 +1,4 @@
+s/.*hid_listener_keycode/kp/p
+s/.*hid_mouse_\(button_.*Mouse buttons\)/mouse_\1/p
+s/.*hid_mouse_scroll_set: /mouse_/p
+s/.*hid_mouse_movement_set: /mouse_/p

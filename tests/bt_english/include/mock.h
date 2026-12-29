@@ -34,6 +34,8 @@
 #define K_FOREVER -1
 #define K_NO_WAIT 0
 #define K_MSEC(x) (x)
+static int64_t now_ms;
+static int64_t k_uptime_get(void) { return now_ms; }
 
 typedef atomic_int atomic_t;
 typedef int atomic_val_t;
@@ -146,8 +148,8 @@ typedef int bt_security_t;
 enum bt_security_err { BT_SECURITY_ERR_SUCCESS, BT_SECURITY_ERR_AUTH_FAIL };
 #define BT_SECURITY_L2 2
 #define BT_CONN_STATE_CONNECTED 1
-struct bt_conn { int index, profile, refs, state, security; bool subscribed; };
-struct bt_conn_info { int state; };
+struct bt_conn { int index, profile, refs, state, security; bool subscribed; int id, role; };
+struct bt_conn_info { int state, id, role; };
 struct bt_conn_cb {
     void (*connected)(struct bt_conn *, uint8_t);
     void (*disconnected)(struct bt_conn *, uint8_t);
@@ -157,6 +159,18 @@ static struct bt_conn peers[CONFIG_BT_MAX_CONN];
 static int security_calls;
 static int security_error;
 static int active_profile;
+static int selection_error;
+static void (*selection_hook)(void);
+static unsigned int layer_state;
+static int zmk_keymap_layer_activate(uint8_t layer, bool lock) {
+    assert(layer == 1 && lock); layer_state |= BIT(layer); return 0;
+}
+static int zmk_keymap_layer_deactivate(uint8_t layer, bool lock) {
+    assert(layer == 1 && lock); layer_state &= ~BIT(layer); return 0;
+}
+#define DT_INST_FOREACH_STATUS_OKAY(f) f(0) f(1) f(2) f(3) f(4)
+#define DT_INST_PROP(i,p) (i)
+
 static int selected_transport;
 static int selected_profile;
 static int returned_peer;
@@ -165,6 +179,8 @@ static void bt_conn_unref(struct bt_conn *c) { assert(c->refs > 0); c->refs--; }
 static uint8_t bt_conn_index(const struct bt_conn *c) { return c->index; }
 static int bt_conn_get_info(const struct bt_conn *c, struct bt_conn_info *i) {
     i->state = c->state;
+    i->id = c->id;
+    i->role = c->role;
     return 0;
 }
 static const int *bt_conn_get_dst(const struct bt_conn *c) { return &c->profile; }
@@ -181,13 +197,15 @@ static struct bt_conn *zmk_ble_active_profile_conn(void) {
 }
 static int zmk_ble_profile_index(const int *p) { return *p; }
 static int zmk_ble_prof_select(uint8_t p) {
+    if (selection_error) return selection_error;
     active_profile = p;
     selected_profile = p;
+    if (selection_hook) selection_hook();
     return 0;
 }
-enum zmk_transport { ZMK_TRANSPORT_USB, ZMK_TRANSPORT_BLE };
+enum zmk_transport { ZMK_TRANSPORT_NONE, ZMK_TRANSPORT_USB, ZMK_TRANSPORT_BLE };
 struct zmk_endpoint_instance { int transport; struct { int profile_index; } ble; };
-static struct zmk_endpoint_instance zmk_endpoints_selected(void) {
+static struct zmk_endpoint_instance zmk_endpoint_get_selected(void) {
     return (struct zmk_endpoint_instance){selected_transport, {selected_profile}};
 }
 

@@ -1,0 +1,2 @@
+s/.*hid_listener_keycode/kp/p
+s/.*NKT \(motion\|am\|os\)/t \1/p

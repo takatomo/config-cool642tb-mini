@@ -1,0 +1,1 @@
+-DCONFIG_ZMK_POINTING=y -DCONFIG_NAKANO_TEST_CMDS="set,tb.am_layer,1/set,tb.am_exit,2"

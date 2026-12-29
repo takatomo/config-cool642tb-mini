@@ -1,18 +1,23 @@
-manifest:  
-  remotes:  
-    - name: zmkfirmware  
-      url-base: https://github.com/zmkfirmware  
+manifest:
+  remotes:
+    - name: zmkfirmware
+      url-base: https://github.com/zmkfirmware
     - name: na-ka-no
       url-base: https://github.com/na-ka-no
-  
-  projects:  
+
+  projects:
     - name: zmk
-      remote: na-ka-no  # フォークしたリポジトリを参照  
-      revision: for-cool642tb_mini  # カスタムブランチ名  
-      import: app/west.yml  
-    - name: zmk-pmw3610-driver  
+      remote: zmkfirmware  # 本家ZMK
+      # 本家mainのコミットに固定（2026-12-06、Zephyr 4.1版）。
+      # 更新するときは、ここと .github/workflows/build.yml の両方を同じコミットに揃える。
+      revision: 603bc3c75759ae59ead26d7e772f91157833a2e8
+      import: app/west.yml
+    - name: zmk-pmw3610-driver
       remote: na-ka-no
-      revision: main  
-  
-  self:  
+      # Zephyr 4.1 対応ブランチ zephyr-4.1 のコミットに固定（標準ドライバとの名前の衝突を避けるため compatible を nakano,pmw3610 に変更）。
+      # 同じファームを作り直せるように、ブランチ名ではなくコミットで指定する。ドライバを直したら、ここも新しいコミットに変える。
+      # main ブランチは従来のファーム（zmk-config-BobTail・config-cool642tb-mini）が使っているので、変えないこと。
+      revision: 01cd70668d154600dde164739c924f744a293f7b
+
+  self:
     path: config

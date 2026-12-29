@@ -2,6 +2,10 @@
 #include "mock.h"
 #include "../../src/behavior_bt_english.c"
 
+static bool queued_input;
+void personal_routes_disconnected(struct bt_conn *conn) {}
+bool personal_keyboard_pending(struct bt_conn *conn) { return queued_input; }
+
 static uint8_t keyboard_reference[] = {1, 1}, consumer_reference[] = {2, 1};
 static struct bt_gatt_chrc report_chrc = {BT_UUID_HIDS_REPORT, BT_GATT_CHRC_NOTIFY};
 static ssize_t read_reference(struct bt_conn *c, const struct bt_gatt_attr *a, void *buf,
@@ -58,6 +62,8 @@ static void reset(void) {
         peers[i] = (struct bt_conn){.index = i, .profile = i, .refs = 1, .state = 1,
                                     .security = 2, .subscribed = true};
     }
+    now_ms = 0;
+    selection_error = 0; selection_hook = NULL; layer_state = 0;
     active_profile = selected_profile = 0;
     selected_transport = ZMK_TRANSPORT_BLE;
     returned_peer = -1;
@@ -74,8 +80,7 @@ static void reset(void) {
     assert(keyboard_decl == &attributes[8]);
 }
 static void select_profile(int p) {
-    struct zmk_behavior_binding binding = {.param1 = p};
-    assert(on_pressed(&binding, (struct zmk_behavior_binding_event){0}) == 0);
+    assert(choose_profile(p) == 0);
 }
 static void step(void) {
     scheduled_delay = -1;
@@ -111,7 +116,7 @@ static void test_wait_and_once(void) {
     peers[1].state = 0;
     select_profile(1);
     step();
-    assert(notification_count == 0 && scheduled_delay == -1 && request.pending);
+    assert(notification_count == 0 && scheduled_delay == SELECTION_WINDOW_MS && request.pending);
     peers[1].state = 1;
     peers[1].security = 1;
     connection_changed(&peers[1], 0);
@@ -207,8 +212,11 @@ static void test_target_and_last_wins(void) {
     select_profile(4);
     selected_transport = ZMK_TRANSPORT_USB;
     step();
-    assert(notification_count == 0 && request.pending);
+    assert(notification_count == 0 && !request.pending);
     selected_transport = ZMK_TRANSPORT_BLE;
+    step();
+    assert(notification_count == 0);
+    select_profile(4);
     selected_profile = 3;
     step();
     assert(notification_count == 0);
@@ -378,9 +386,12 @@ static void test_change_during_press_and_disconnect(void) {
     step();
     peers[1].state = 0;
     step();
-    assert(connections[1].conn == NULL && peers[1].refs == 1 && request.pending);
+    assert(connections[1].conn == NULL && peers[1].refs == 1 && !request.pending);
     peers[1].state = 1;
     fail_attempt = 0;
+    step();
+    assert(notification_count == 2 && !request.pending); // 再接続だけでは英数を再送しない
+    select_profile(1);
     step();
     assert(notification_count == 4 && !request.pending);
     assert(!has_key(&notifications[2].body, 4));
@@ -406,7 +417,7 @@ static void test_passthrough_and_validation(void) {
     assert(__wrap_bt_gatt_notify_cb(&peers[0], &params) == -ENOMEM);
     mock_thread = &worker_thread;
     struct zmk_behavior_binding invalid = {.param1 = 256};
-    assert(on_pressed(&invalid, (struct zmk_behavior_binding_event){0}) == -ERANGE);
+    assert(choose_profile(invalid.param1) == -ERANGE);
     assert(!request.pending);
     assert(on_released(&invalid, (struct zmk_behavior_binding_event){0}) == 0);
     assert(!request.pending);
@@ -427,7 +438,113 @@ static void test_rollover(void) {
 #endif
 }
 
+static void expire_at_entry(void) { now_ms += SELECTION_WINDOW_MS; }
+
+static void test_stale_requests(void) {
+    reset();
+    selected_transport = ZMK_TRANSPORT_USB;
+    select_profile(2);
+    selected_transport = ZMK_TRANSPORT_BLE;
+    step();
+    assert(active_profile == 2 && !request.pending && notification_count == 0);
+
+    select_profile(1);
+    selected_transport = ZMK_TRANSPORT_USB;
+    endpoint_listener(NULL);
+    selected_transport = ZMK_TRANSPORT_BLE;
+    step();
+    assert(!request.pending && notification_count == 0);
+
+    select_profile(3);
+    peers[3].subscribed = false;
+    step();
+    assert(request.pending);
+    now_ms += SELECTION_WINDOW_MS;
+    peers[3].subscribed = true;
+    step();
+    assert(!request.pending && scheduled_delay == -1 && notification_count == 0);
+
+    select_profile(4);
+    connection_lost(&peers[4], 0);
+    step();
+    assert(!request.pending && notification_count == 0);
+    select_profile(4);
+    connection_lost(&peers[3], 0);
+    assert(request.pending);
+    before_sched_lock = expire_at_entry;
+    step();
+    assert(!request.pending && notification_count == 0);
+
+    queued_input = true;
+    select_profile(0);
+    step();
+    assert(request.pending && notification_count == 0);
+    queued_input = false;
+    selected_transport = ZMK_TRANSPORT_NONE;
+    select_profile(0);
+    step();
+    assert(request.pending && scheduled_delay == SELECTION_WINDOW_MS);
+    now_ms += SELECTION_WINDOW_MS - 1;
+    selected_transport = ZMK_TRANSPORT_BLE;
+    step();
+    assert(!request.pending && notification_count == 2);
+
+    reset();
+    select_profile(2);
+    fail_attempt = 2;
+    step();
+    assert(!request.pending && scheduled_delay == 100 && connections[2].release_pending);
+    selected_transport = ZMK_TRANSPORT_USB;
+    endpoint_listener(NULL);
+    now_ms += SELECTION_WINDOW_MS;
+    step();
+    assert(!connections[2].release_pending && notification_count == 2);
+    assert(notifications[1].conn == &peers[2] && !has_key(&notifications[1].body, ENGLISH_USAGE));
+}
+
+static void profile_changed(void) { endpoint_listener(NULL); }
+static void to_usb_and_back(void) {
+    selected_transport=ZMK_TRANSPORT_USB; endpoint_listener(NULL);
+    selected_transport=ZMK_TRANSPORT_BLE; endpoint_listener(NULL);
+}
+static void test_profile_layers(void) {
+    for (int gap=50; gap<=200; gap+=150) {
+        reset();
+        selection_hook = profile_changed;
+        layer_state = BIT(4);
+        select_profile(4);
+        assert(active_profile==4 && layer_state==(BIT(4)|BIT(1)));
+        now_ms += gap;
+        select_profile(1);
+        assert(active_profile==1 && layer_state==BIT(4));
+        step();
+        assert(notification_count==2 && notifications[0].conn==&peers[1]);
+        selection_error=-EIO;
+        assert(choose_profile(3)==-EIO && !request.pending && layer_state==BIT(4));
+        selection_error=0;
+        selection_hook=to_usb_and_back;
+        select_profile(3);
+        step();
+        assert(!request.pending && notification_count==2 && layer_state==(BIT(4)|BIT(1)));
+    }
+}
+
 int main(void) {
+    reset();
+    queued_input = true;
+    peers[3].security = 1;
+    security_error = -ENOMEM;
+    select_profile(3); step();
+    assert(security_calls == 1 && notification_count == 0);
+    security_error = 0;
+    select_profile(3); step();
+    assert(security_calls == 2 && notification_count == 0);
+    peers[3].security = 2; step();
+    assert(notification_count == 0);
+    queued_input = false; step();
+    assert(notification_count == 2);
+    test_profile_layers();
+    test_stale_requests();
     test_wait_and_once();
     test_security_failure_reselection();
     test_selection_before_notify_entry();
@@ -440,5 +557,5 @@ int main(void) {
     test_change_during_press_and_disconnect();
     test_passthrough_and_validation();
     test_rollover();
-    puts("Bluetooth 英数: 12 組のテストが合格しました");
+    puts("Bluetooth 英数: 15 組のテストが合格しました");
 }

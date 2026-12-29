@@ -2,7 +2,7 @@ file_format: "1"
 id: cool642tb-mini
 name: cool642tb-mini
 type: shield
-url: https://github.com/na-ka-no/zmk-config-cool642tb-mini
+url: https://github.com/na-ka-no/BobTail-Firmware
 requires: [seeeduino_xiao_ble]
 features:
   - keys

@@ -1,0 +1,28 @@
+# エンコーダーを回したときの動作を、設定アプリで切り替えられるようにする動作（behavior）
+# bindings に「上に回す, 下に回す」（ZMK の言い方では時計回り, 反時計回り）の組を最大12組並べる（既定に使う動作の一覧）。
+# 一番下のレイヤーの既定は設定 enc.mode、ほかのレイヤーの既定は layer-defaults で決める。
+# どのレイヤーも、設定アプリ（キーマップのタブ）で自由な動作に変えられる
+# src/enc_behavior.c を参照
+
+description: Sensor rotate behavior whose action is selected at runtime
+
+compatible: "nakano,behavior-sensor-rotate-runtime"
+
+properties:
+  "#sensor-binding-cells":
+    type: int
+    required: true
+    const: 0
+  bindings:
+    type: phandle-array
+    required: true
+  tap-ms:
+    type: int
+    default: 5
+  layer-defaults:
+    type: array
+    required: false
+    description: Pairs of <layer-id binding-pair-index> giving each layer's default action
+  display-name:
+    type: string
+    required: false

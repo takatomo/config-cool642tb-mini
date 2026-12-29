@@ -1,0 +1,22 @@
+# ホイール（回転エンコーダー）の省電力の読み取り
+# drivers/sensor/nakano_wheel.c を参照
+
+description: |
+  Low-power reader for a mechanical rotary encoder whose common pin is GND.
+  Drop-in replacement for alps,ec11 (same property meanings).
+
+compatible: "nakano,wheel"
+
+properties:
+  a-gpios:
+    type: phandle-array
+    required: true
+    description: 接点 A（GND とつながったり離れたりする）
+  b-gpios:
+    type: phandle-array
+    required: true
+    description: 接点 B
+  steps:
+    type: int
+    required: true
+    description: 接点が 1 回変わるごとに 360 / steps 度とみなす（alps,ec11 と同じ）

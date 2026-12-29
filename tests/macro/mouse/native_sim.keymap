@@ -1,0 +1,41 @@
+#include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/zmk/pointing.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/* キー以外の手順（版数 8 から）。マクロ1 は
+ *   Ctrl を押したまま → 左クリック → Ctrl を離す → 下に 3 段スクロール → 右に 100・上に 20 動かす →
+ *   右ボタンを押したまま → 離す → レイヤー 1 へ移動
+ * そのあと同じ場所のキーを押すと、レイヤー 1 の B が出る（移動できている） */
+/ {
+    behaviors {
+        nkmacro: nkmacro {
+            compatible = "nakano,behavior-macro";
+            #binding-cells = <1>;
+            key-press = <&kp>;
+            none = <&none>;
+            behaviors = <&mkp &msc &mmv &to>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&nkmacro 1 &kp A>;
+        };
+        second_layer {
+            bindings = <&trans &kp B>;
+        };
+    };
+};
+
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,10)
+        ZMK_MOCK_RELEASE(0,1,10)
+        ZMK_MOCK_PRESS(0,0,10)
+        ZMK_MOCK_RELEASE(0,0,700)
+        ZMK_MOCK_PRESS(0,1,10)
+        ZMK_MOCK_RELEASE(0,1,10)
+    >;
+};

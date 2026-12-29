@@ -17,6 +17,7 @@
 #include <zmk/events/ble_active_profile_changed.h>
 #include <zmk/events/endpoint_changed.h>
 #include <zmk/hid.h>
+#include <zmk/keymap.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
@@ -24,6 +25,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define ENGLISH_USAGE ZMK_HID_USAGE_ID(LANG2)
 #define RETRY_DELAY K_MSEC(100)
+#define SELECTION_WINDOW_MS 5000
 
 BUILD_ASSERT(ENGLISH_USAGE <= ZMK_HID_KEYBOARD_MAX_USAGE,
              "LANG2 には HKRO または NKRO extended report が必要です");
@@ -35,7 +37,6 @@ struct connection_state {
     struct bt_conn *conn;
     struct zmk_hid_keyboard_report_body normal;
     bool release_pending;
-    uint32_t generation;
     bool security_requested;
     bool security_attempted;
     bool security_failed;
@@ -52,6 +53,7 @@ static bool initialized;
 static struct k_spinlock request_lock;
 static struct {
     uint32_t generation;
+    int64_t deadline;
     uint8_t profile;
     bool pending;
     bool selecting;
@@ -71,6 +73,9 @@ static void wake_worker(void) {
         k_work_reschedule_for_queue(&english_queue, &english_work, K_NO_WAIT);
     }
 }
+
+bool personal_keyboard_pending(struct bt_conn *conn);
+void personal_routes_disconnected(struct bt_conn *conn);
 
 static bool connected(struct bt_conn *conn) {
     struct bt_conn_info info;
@@ -115,7 +120,6 @@ int __wrap_bt_gatt_notify_cb(struct bt_conn *conn, struct bt_gatt_notify_params 
             memcpy(&state->normal, params->data, sizeof(state->normal));
             /* 通常 report の受理で、一時的な英数押下の所有も終わる。 */
             if (state->release_pending) {
-                complete_request(state->generation);
                 state->release_pending = false;
             }
         }
@@ -244,7 +248,6 @@ static bool release_english(struct connection_state *state) {
         return false;
     }
     state->release_pending = false;
-    complete_request(state->generation);
     return true;
 }
 
@@ -268,20 +271,22 @@ static void process_pending(struct k_work *work) {
     uint32_t generation = request.generation;
     uint8_t profile = request.profile;
     bool pending = request.pending && !request.selecting;
+    int64_t deadline = request.deadline;
     k_spin_unlock(&request_lock, key);
 
-    if (pending && zmk_ble_active_profile_index() != profile) {
+    struct zmk_endpoint_instance endpoint = zmk_endpoint_get_selected();
+    if (pending && (zmk_ble_active_profile_index() != profile ||
+                    endpoint.transport == ZMK_TRANSPORT_USB || k_uptime_get() >= deadline)) {
         complete_request(generation);
         pending = false;
     }
-    struct zmk_endpoint_instance endpoint = zmk_endpoints_selected();
     if (pending && endpoint.transport == ZMK_TRANSPORT_BLE &&
         endpoint.ble.profile_index == profile) {
         struct bt_conn *conn = zmk_ble_active_profile_conn();
         if (conn) {
             struct connection_state *state = state_for(conn);
             if (state && zmk_ble_profile_index(bt_conn_get_dst(conn)) == profile &&
-                !state->release_pending && ready(state)) {
+                !state->release_pending && ready(state) && !personal_keyboard_pending(conn)) {
                 struct zmk_hid_keyboard_report_body report = state->normal;
                 /*
                  * この単一 CPU では最終確認から notify の入口まで選択処理を挟ませない。
@@ -291,20 +296,23 @@ static void process_pending(struct k_work *work) {
                 k_sched_lock();
                 key = k_spin_lock(&request_lock);
                 bool current = request.pending && !request.selecting &&
-                               request.generation == generation;
+                               request.generation == generation && k_uptime_get() < deadline;
                 k_spin_unlock(&request_lock, key);
-                endpoint = zmk_endpoints_selected();
-                bool sent = current && zmk_ble_active_profile_index() == profile &&
+                endpoint = zmk_endpoint_get_selected();
+                bool sent = current && connected(conn) && !personal_keyboard_pending(conn) &&
+                            zmk_ble_active_profile_index() == profile &&
+                            zmk_ble_profile_index(bt_conn_get_dst(conn)) == profile &&
                             endpoint.transport == ZMK_TRANSPORT_BLE &&
                             endpoint.ble.profile_index == profile && add_english(&report) &&
                             !notify_report(state, &report);
                 if (sent) {
-                    state->generation = generation;
+                    /* 押下の受理で予約を消す。解放は元の接続にだけ再試行する。 */
+                    complete_request(generation);
                     state->release_pending = true;
                 }
                 k_sched_unlock();
                 if (sent) {
-                    release_english(state);
+                    retry |= !release_english(state);
                 }
             }
             bt_conn_unref(conn);
@@ -316,26 +324,52 @@ static void process_pending(struct k_work *work) {
     }
     k_mutex_unlock(&report_lock);
 
-    if (retry) {
-        k_work_schedule_for_queue(&english_queue, &english_work, RETRY_DELAY);
+    /* 未接続でも一度だけ期限に起こす。接続・購読等の通知があれば先に起きる。 */
+    key = k_spin_lock(&request_lock);
+    int64_t remaining = request.pending ? request.deadline - k_uptime_get() : 0;
+    if (remaining <= 0) {
+        request.pending = false;
+    }
+    k_spin_unlock(&request_lock, key);
+    if (retry || remaining > 0) {
+        k_work_schedule_for_queue(&english_queue, &english_work,
+                                  retry ? RETRY_DELAY : K_MSEC(remaining));
     }
 }
 
-static int on_pressed(struct zmk_behavior_binding *binding,
-                      struct zmk_behavior_binding_event event) {
-    if (binding->param1 >= ZMK_BLE_PROFILE_COUNT) {
+/* &to の全層解除は使わない。Tab+Space を保持したまま接続先を選び直せる。 */
+static void sync_host_layer(void) {
+    int profile = zmk_ble_active_profile_index();
+    if (profile >= 0 && profile < ZMK_BLE_PROFILE_COUNT) {
+        if (profile >= 3) {
+            zmk_keymap_layer_activate(1, true);
+        } else {
+            zmk_keymap_layer_deactivate(1, true);
+        }
+    }
+}
+
+static int choose_profile(uint32_t profile) {
+    if (profile >= ZMK_BLE_PROFILE_COUNT) {
         return -ERANGE;
     }
     k_spinlock_key_t key = k_spin_lock(&request_lock);
-    request.generation++;
-    request.profile = binding->param1;
-    request.pending = true;
+    uint32_t generation = ++request.generation;
+    request.deadline = k_uptime_get() + SELECTION_WINDOW_MS;
+    request.profile = profile;
+    request.pending = zmk_endpoint_get_selected().transport != ZMK_TRANSPORT_USB;
     request.selecting = true;
     k_spin_unlock(&request_lock, key);
-    int err = zmk_ble_prof_select(binding->param1);
+    int err = zmk_ble_prof_select(profile);
+    if (!err) {
+        sync_host_layer();
+    }
     key = k_spin_lock(&request_lock);
-    request.selecting = false;
-    request.pending = !err;
+    if (request.generation == generation) {
+        request.selecting = false;
+        request.pending = request.pending && !err &&
+                          zmk_endpoint_get_selected().transport != ZMK_TRANSPORT_USB;
+    }
     k_spin_unlock(&request_lock, key);
     wake_worker();
     return err;
@@ -347,11 +381,30 @@ static int on_released(struct zmk_behavior_binding *binding,
 }
 
 static int endpoint_listener(const zmk_event_t *event) {
+    /* 再接続・TailTune からの選択でも同じ配列に合わせる。ここでは英数を予約しない。 */
+    sync_host_layer();
+    /* USB へ移ってすぐ抜いても、選択時の予約は復活させない。 */
+    k_spinlock_key_t key = k_spin_lock(&request_lock);
+    if (zmk_endpoint_get_selected().transport == ZMK_TRANSPORT_USB ||
+        (!request.selecting && zmk_ble_active_profile_index() != request.profile)) {
+        request.pending = false;
+    }
+    k_spin_unlock(&request_lock, key);
     wake_worker();
     return ZMK_EV_EVENT_BUBBLE;
 }
 
 static void connection_changed(struct bt_conn *conn, uint8_t reason) { wake_worker(); }
+
+static void connection_lost(struct bt_conn *conn, uint8_t reason) {
+    personal_routes_disconnected(conn);
+    k_spinlock_key_t key = k_spin_lock(&request_lock);
+    if (request.profile == zmk_ble_profile_index(bt_conn_get_dst(conn))) {
+        request.pending = false;
+    }
+    k_spin_unlock(&request_lock, key);
+    wake_worker();
+}
 
 static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_security_err err) {
     uint8_t index = bt_conn_index(conn);
@@ -363,7 +416,7 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 
 static struct bt_conn_cb connection_callbacks = {
     .connected = connection_changed,
-    .disconnected = connection_changed,
+    .disconnected = connection_lost,
     .security_changed = security_changed,
 };
 
@@ -387,13 +440,18 @@ ZMK_LISTENER(bt_english, endpoint_listener);
 ZMK_SUBSCRIPTION(bt_english, zmk_ble_active_profile_changed);
 ZMK_SUBSCRIPTION(bt_english, zmk_endpoint_changed);
 
-static const struct behavior_driver_api driver_api = {
-    .binding_pressed = on_pressed,
-    .binding_released = on_released,
-};
+#define PROFILE_INSTANCE(i)                                                                         \
+    static int press_##i(struct zmk_behavior_binding *binding,                                      \
+                         struct zmk_behavior_binding_event event) {                                 \
+        return choose_profile(DT_INST_PROP(i, profile));                                            \
+    }                                                                                              \
+    static const struct behavior_driver_api api_##i = {                                             \
+        .binding_pressed = press_##i, .binding_released = on_released,                             \
+    };                                                                                             \
+    BEHAVIOR_DT_INST_DEFINE(i, NULL, NULL, NULL, NULL, POST_KERNEL,                                \
+                            CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &api_##i);
 
-BEHAVIOR_DT_INST_DEFINE(0, NULL, NULL, NULL, NULL, POST_KERNEL,
-                        CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &driver_api);
+DT_INST_FOREACH_STATUS_OKAY(PROFILE_INSTANCE)
 
 #else
 

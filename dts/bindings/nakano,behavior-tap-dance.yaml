@@ -1,0 +1,19 @@
+# nakano 設定モジュール：設定アプリで中身を決めるタップダンス（src/tap_dance_rt.c）
+# キーマップでは &nktd <番号>（1 から）で使う
+description: Tap dance whose actions are stored in flash and edited from the settings app
+
+compatible: "nakano,behavior-tap-dance"
+
+include: one_param.yaml
+
+properties:
+  key-press:
+    type: phandle
+    required: true
+    description: "キーを送る behavior（&kp）"
+  behaviors:
+    type: phandles
+    required: false
+    description: |
+      動作に使える、キー以外の behavior。並び順（1 番目 = 1）が中身と一緒に保存されるので、
+      あとから足すときは最後に足す。値がない・1 つの behavior と、&bt を書ける。

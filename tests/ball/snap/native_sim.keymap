@@ -1,0 +1,18 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+#include <dt-bindings/zmk/pointing.h>
+
+/ {
+    behaviors {
+        nkmv: nkmv { compatible = "nakano,behavior-test-motion"; #binding-cells = <2>; };
+        nkam: nkam { compatible = "nakano,behavior-automouse-exit"; #binding-cells = <1>; };
+        nkos: nkos { compatible = "nakano,behavior-os-mode"; #binding-cells = <1>; };
+        nkgs: nkgs { compatible = "nakano,behavior-gesture"; #binding-cells = <1>; };
+        nktd: nktd { compatible = "nakano,behavior-tap-dance"; #binding-cells = <1>; key-press = <&kp>; behaviors = <&mo>; };
+    };
+};
+/* 直線補正：横へ動かし始める（5,1）→ まだ決めない、（6,1）→ 横に決めて縦は 0、（1,5）→ 縦は 0。
+ * 200ms 止めてから（1,10）→ 縦に決めて横は 0 */
+&kscan { events = <ZMK_MOCK_PRESS(0,0,10) ZMK_MOCK_RELEASE(0,0,10) ZMK_MOCK_PRESS(0,1,10) ZMK_MOCK_RELEASE(0,1,10) ZMK_MOCK_PRESS(1,0,10) ZMK_MOCK_RELEASE(1,0,200) ZMK_MOCK_PRESS(1,1,10) ZMK_MOCK_RELEASE(1,1,10)>; };
+/ { keymap { compatible = "zmk,keymap"; l0 { bindings = <&nkmv 1005 1001 &nkmv 1006 1001 &nkmv 1001 1005 &nkmv 1001 1010>; }; }; };

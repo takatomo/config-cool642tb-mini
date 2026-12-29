@@ -1,0 +1,11 @@
+{
+  "name": "nakano-studio-client-bundle",
+  "private": true,
+  "description": "設定アプリに埋め込む ZMK Studio 公式クライアント（@zmkfirmware/zmk-studio-ts-client）を1ファイルにまとめる",
+  "dependencies": {
+    "@zmkfirmware/zmk-studio-ts-client": "0.0.18"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

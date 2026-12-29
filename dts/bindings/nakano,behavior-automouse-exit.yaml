@@ -1,0 +1,7 @@
+# nakano 設定モジュール：オートマウスレイヤーから戻るキー（src/am_exit.c）
+# &nkam 0 = 戻るだけ、1 = 戻って日本語オフ、2 = 戻って日本語オン
+description: Leave the auto mouse layer (optionally turning the IME off or on)
+
+compatible: "nakano,behavior-automouse-exit"
+
+include: one_param.yaml

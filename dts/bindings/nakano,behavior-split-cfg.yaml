@@ -1,0 +1,6 @@
+# nakano 設定モジュール：右手から左手へ設定を渡す内部用の behavior（src/split_cfg.c）
+description: Internal behavior used by the nakano settings module to pass settings from the central to the peripheral half
+
+compatible: "nakano,behavior-split-cfg"
+
+include: two_param.yaml

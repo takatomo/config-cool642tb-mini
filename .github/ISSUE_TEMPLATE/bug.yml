@@ -1,0 +1,35 @@
+name: 不具合の報告
+description: TailTune や BobTail Firmware がおかしいときに使います（ここに書いた内容は公開されます）
+title: "[不具合] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        報告ありがとうございます。ここに書いた内容は、誰でも見られる状態で公開されます。名前・住所・メールアドレスなどの個人情報は書かないでください。
+        TailTune の「不具合・要望」ボタンから開くと、下の欄にはじめから入った状態になります。
+  - type: textarea
+    id: what
+    attributes:
+      label: 何をしたら、どうなったか
+      description: 何をしたら、何が起きたかを書いてください。毎回起きるか、たまに起きるかも分かれば書いてください。
+      placeholder: 例：トラックボールのタブで速さを変えたら、ポインタが動かなくなった。毎回起きる。
+    validations:
+      required: true
+  - type: textarea
+    id: expect
+    attributes:
+      label: 本当はどうなってほしいか
+      placeholder: 例：速さだけが変わってほしい。
+  - type: textarea
+    id: env
+    attributes:
+      label: 使っている環境
+      description: TailTune から開くと自動で入ります。分かる範囲で書いてください。
+      placeholder: |
+        キーボード：
+        ファームの版数：
+        つなぎ方：USB / Bluetooth
+        OS：
+        ブラウザ：
+      render: text

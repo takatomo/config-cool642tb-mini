@@ -1,0 +1,43 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/ {
+    behaviors {
+        nakano_enc: nakano_enc {
+            compatible = "nakano,behavior-sensor-rotate-runtime";
+            #sensor-binding-cells = <0>;
+            bindings = <&kp A>, <&kp B>, <&kp C>, <&kp D>;
+            tap-ms = <5>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&none &none &none &none>;
+            sensor-bindings = <&nakano_enc>;
+        };
+    };
+
+    mock_encoder: mock_encoder {
+        compatible = "zmk,sensor-encoder-mock";
+        status = "okay";
+        event-startup-delay = <200>;
+        event-period = <200>;
+    };
+
+    sensors: sensors {
+        compatible = "zmk,keymap-sensors";
+        sensors = <&mock_encoder>;
+        triggers-per-rotation = <20>;
+    };
+};
+
+&kscan {
+    events = < ZMK_MOCK_PRESS(1,1,1000) >;
+};
+
+&mock_encoder {
+    events = <18 (-18) 36>;
+};

@@ -1,0 +1,32 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/* 長押し時間 300ms の hold-tap を 200ms 押して離す。
+ * default-term: 300ms のまま → タップ（F）
+ * shorter-term: 実行中に 100ms に変える → 長押し（LEFT_SHIFT） */
+/ {
+    behaviors {
+        ht_bal: behavior_hold_tap_balanced {
+            compatible = "nakano,behavior-hold-tap";
+            #binding-cells = <2>;
+            flavor = "balanced";
+            tapping-term-ms = <300>;
+            bindings = <&kp>, <&kp>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&ht_bal LEFT_SHIFT F &kp D>;
+        };
+    };
+};
+
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,0,200)
+        ZMK_MOCK_RELEASE(0,0,10)
+    >;
+};

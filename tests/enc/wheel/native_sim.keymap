@@ -1,0 +1,3 @@
+/* ZMK 本体の読み取り（alps,ec11）。steps と triggers-per-rotation は cool642tb-mini.dtsi と同じ値 */
+#define READER "alps,ec11"
+#include "../wheel.dtsi"

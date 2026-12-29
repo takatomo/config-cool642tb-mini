@@ -1,0 +1,8 @@
+# トラックボールの速さ・加速・スクロールの向きを、設定アプリの値に従って変える入力加工
+# src/tb_settings.c を参照
+
+description: Runtime-adjustable pointer speed / acceleration / scroll direction
+
+compatible: "nakano,input-processor-runtime"
+
+include: ip_zero_param.yaml

@@ -1,0 +1,19 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+#include <dt-bindings/zmk/pointing.h>
+
+/ {
+    behaviors {
+        nkmv: nkmv { compatible = "nakano,behavior-test-motion"; #binding-cells = <2>; };
+        nkam: nkam { compatible = "nakano,behavior-automouse-exit"; #binding-cells = <1>; };
+        nkos: nkos { compatible = "nakano,behavior-os-mode"; #binding-cells = <1>; };
+        nkgs: nkgs { compatible = "nakano,behavior-gesture"; #binding-cells = <1>; };
+        nktd: nktd { compatible = "nakano,behavior-tap-dance"; #binding-cells = <1>; key-press = <&kp>; behaviors = <&mo>; };
+    };
+};
+/* クリックしたら戻る：動かす → オートマウス（レイヤー 1）に入る。左クリックを押して離す → 戻る。A を押す → a */
+&kscan { events = <ZMK_MOCK_PRESS(0,0,10) ZMK_MOCK_RELEASE(0,0,10) ZMK_MOCK_PRESS(1,1,10) ZMK_MOCK_RELEASE(1,1,10) ZMK_MOCK_PRESS(0,1,10) ZMK_MOCK_RELEASE(0,1,10)>; };
+/ { keymap { compatible = "zmk,keymap";
+    l0 { bindings = <&nkmv 1010 1000 &kp A &kp LSHIFT &kp B>; };
+    l1 { bindings = <&trans &trans &trans &mkp LCLK>; }; }; };

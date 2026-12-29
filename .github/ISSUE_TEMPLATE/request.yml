@@ -1,0 +1,28 @@
+name: 要望
+description: ほしい機能・変えてほしいところを伝えるときに使います（ここに書いた内容は公開されます）
+title: "[要望] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        要望ありがとうございます。ここに書いた内容は、誰でも見られる状態で公開されます。個人情報は書かないでください。
+        すべての要望に応えられるとは限りませんが、読んでいます。
+  - type: textarea
+    id: what
+    attributes:
+      label: ほしい機能・変えてほしいところ
+      placeholder: 例：レイヤーごとにトラックボールの速さを変えたい。
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: どんなときに使いたいか・困っていること
+      placeholder: 例：表計算で細かく選ぶときだけ遅くしたい。
+  - type: textarea
+    id: env
+    attributes:
+      label: 使っている環境
+      description: TailTune から開くと自動で入ります。
+      render: text

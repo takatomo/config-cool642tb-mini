@@ -1,0 +1,7 @@
+# nakano 設定モジュール：ジェスチャー（src/gesture_rt.c）。キーを押したままボールを転がした向きで動作が変わる
+# キーマップでは &nkgs <番号>（1〜4）で使う。中身は設定アプリで決める（動作の種類は nktd の behaviors の並び）
+description: Hold this key and roll the trackball to trigger one of four direction actions
+
+compatible: "nakano,behavior-gesture"
+
+include: one_param.yaml

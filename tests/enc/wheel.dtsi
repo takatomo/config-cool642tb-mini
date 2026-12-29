@@ -1,0 +1,50 @@
+/* 24 クリックのホイール：1 クリックで必ず 1 回動くことを確かめる（wheel_sim.c） */
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+    behaviors {
+        nakano_enc: nakano_enc {
+            compatible = "nakano,behavior-sensor-rotate-runtime";
+            #sensor-binding-cells = <0>;
+            bindings = <&kp A>, <&kp B>, <&kp C>, <&kp D>;
+            tap-ms = <2>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&none &none &none &none>;
+            sensor-bindings = <&nakano_enc>;
+        };
+    };
+
+    contacts: contacts {
+        compatible = "nakano,wheel-sim";
+        gpio-controller;
+        #gpio-cells = <2>;
+        ngpios = <2>;
+    };
+
+    wheel: wheel {
+        compatible = READER;
+        a-gpios = <&contacts 0 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>;
+        b-gpios = <&contacts 1 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>;
+        steps = <24>;
+        status = "okay";
+    };
+
+    sensors: sensors {
+        compatible = "zmk,keymap-sensors";
+        sensors = <&wheel>;
+        triggers-per-rotation = <12>;
+    };
+};
+
+&kscan { /* 使わない（試験は wheel_sim.c が終わらせる） */
+    events = <ZMK_MOCK_PRESS(1,1,1)>;
+    /delete-property/ exit-after;
+};

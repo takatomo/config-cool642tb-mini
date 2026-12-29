@@ -1,0 +1,3 @@
+/* 左手の省電力の読み取り（nakano,wheel）。steps と triggers-per-rotation は cool642tb-mini.dtsi と同じ値 */
+#define READER "nakano,wheel"
+#include "../wheel.dtsi"

@@ -1,0 +1,7 @@
+# 試験用（tests/enc）：ホイールの接点と線のまね。端子（GPIO）のふりをする。0 番 = A、1 番 = B
+description: Simulated contacts of a rotary encoder (tests only)
+compatible: "nakano,wheel-sim"
+include: [gpio-controller.yaml, base.yaml]
+gpio-cells:
+  - pin
+  - flags

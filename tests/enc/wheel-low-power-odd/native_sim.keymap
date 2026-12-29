@@ -1,0 +1,3 @@
+/* 省電力の読み取り：片方だけ閉じた位置で止まる品でも動くこと */
+#define READER "nakano,wheel"
+#include "../wheel.dtsi"

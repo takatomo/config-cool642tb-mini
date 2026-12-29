@@ -1,0 +1,6 @@
+kp_pressed: usage_page 0x07 keycode 0x1D implicit_mods 0x08 explicit_mods 0x00
+t motion used
+kp_released: usage_page 0x07 keycode 0x1D implicit_mods 0x08 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x1D implicit_mods 0x0A explicit_mods 0x00
+t motion used
+kp_released: usage_page 0x07 keycode 0x1D implicit_mods 0x0A explicit_mods 0x00

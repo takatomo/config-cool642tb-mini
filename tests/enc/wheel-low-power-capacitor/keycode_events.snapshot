@@ -1,0 +1,11 @@
+slow, one way: 24 clicks, 24 one way, 0 the other way (reported 24, 0)
+slow, the other way: 24 clicks, 0 one way, 24 the other way (reported 0, 24)
+fast: 48 clicks, 48 one way, 0 the other way (reported 48, 0)
+back and forth: 20 clicks, 10 one way, 10 the other way (reported 10, 10)
+right after a click, both closed: 502 reads/s, leak 400.0 uA
+after 30 minutes, both closed: 250 reads/s, leak 400.0 uA
+right after a click, both open: 5 reads/s, leak 0.0 uA
+after 30 minutes, both open: 0 reads/s, leak 0.0 uA
+one click after a long rest: 2 clicks, 2 one way, 0 the other way (reported 2, 0)
+a flick after a long rest: 8 clicks, 4 one way, 4 the other way (reported 4, 4)
+single quick clicks: 40 clicks, 40 in total

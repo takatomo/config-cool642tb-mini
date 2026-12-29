@@ -1,0 +1,6 @@
+# 試験用（tests/ball）：押すとボールが動いたことにする。&nkmv <x+1000> <y+1000>
+description: Test only - pretend the trackball moved
+
+compatible: "nakano,behavior-test-motion"
+
+include: two_param.yaml

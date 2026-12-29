@@ -1,0 +1,10 @@
+description: "Keyboard key selected by the Windows layer at press time"
+compatible: "takatomo,host-key"
+include: zero_param.yaml
+properties:
+  mac-code:
+    type: int
+    required: true
+  win-code:
+    type: int
+    required: true

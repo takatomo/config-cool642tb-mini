@@ -1,0 +1,61 @@
+/* 速く回したとき：止めたあとも、スクロール・キーが出続けないこと（spin_sim.c）。値は config/cool642tb-mini.keymap と同じ */
+#define ZMK_POINTING_DEFAULT_SCRL_VAL 80
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/pointing.h>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/ {
+    behaviors {
+        nakano_enc: nakano_enc {
+            compatible = "nakano,behavior-sensor-rotate-runtime";
+            #sensor-binding-cells = <0>;
+            bindings = <&msc SCRL_UP>, <&msc SCRL_DOWN>, <&kp A>, <&kp B>, <&aaa>, <&aaa>;
+            layer-defaults = <1 1 2 2>;
+            tap-ms = <20>;
+        };
+    };
+
+    macros {
+        aaa: aaa {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <20>;
+            tap-ms = <20>;
+            bindings = <&kp A &kp A &kp A>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&none &none &none &none>;
+            sensor-bindings = <&nakano_enc>;
+        };
+        keys_layer {
+            bindings = <&trans &trans &trans &trans>;
+        };
+        macro_layer {
+            bindings = <&trans &trans &trans &trans>;
+        };
+    };
+
+    mock_encoder: mock_encoder { /* 使わない（試験は spin_sim.c が、回したお知らせを直接出す） */
+        compatible = "zmk,sensor-encoder-mock";
+        status = "okay";
+        events = <0>;
+        event-startup-delay = <1000000>;
+        event-period = <1000000>;
+    };
+
+    sensors: sensors {
+        compatible = "zmk,keymap-sensors";
+        sensors = <&mock_encoder>;
+        triggers-per-rotation = <12>;
+    };
+};
+
+&kscan { /* 使わない（試験は spin_sim.c が終わらせる） */
+    events = <ZMK_MOCK_PRESS(1,1,1)>;
+    /delete-property/ exit-after;
+};

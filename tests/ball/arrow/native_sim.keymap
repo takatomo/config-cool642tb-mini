@@ -1,0 +1,17 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+#include <dt-bindings/zmk/pointing.h>
+
+/ {
+    behaviors {
+        nkmv: nkmv { compatible = "nakano,behavior-test-motion"; #binding-cells = <2>; };
+        nkam: nkam { compatible = "nakano,behavior-automouse-exit"; #binding-cells = <1>; };
+        nkos: nkos { compatible = "nakano,behavior-os-mode"; #binding-cells = <1>; };
+        nkgs: nkgs { compatible = "nakano,behavior-gesture"; #binding-cells = <1>; };
+        nktd: nktd { compatible = "nakano,behavior-tap-dance"; #binding-cells = <1>; key-press = <&kp>; behaviors = <&mo>; };
+    };
+};
+/* ボールのモード：レイヤー 0 を「矢印」。右に 40 → →、上に 40 → ↑、右に 15 を 2 回 → → */
+&kscan { events = <ZMK_MOCK_PRESS(0,0,10) ZMK_MOCK_RELEASE(0,0,10) ZMK_MOCK_PRESS(0,1,10) ZMK_MOCK_RELEASE(0,1,10) ZMK_MOCK_PRESS(1,0,10) ZMK_MOCK_RELEASE(1,0,10) ZMK_MOCK_PRESS(1,0,10) ZMK_MOCK_RELEASE(1,0,50)>; };
+/ { keymap { compatible = "zmk,keymap"; l0 { bindings = <&nkmv 1040 1000 &nkmv 1000 960 &nkmv 1015 1000 &kp A>; }; }; };

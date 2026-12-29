@@ -1,0 +1,8 @@
+# 電池残量の計算式だけを変えた分圧（voltage divider）方式の電池ドライバ
+# drivers/battery/nakano_battery_voltage_divider.c を参照
+
+description: Battery SoC monitoring using voltage divider (custom curve for cool642tb-mini / BobTail)
+
+compatible: "nakano,battery-voltage-divider"
+
+include: voltage-divider.yaml

@@ -1,3 +1,8 @@
-description: Bluetooth 接続先を選び、接続準備完了後に英数キーを送信する
+description: 接続先を選び、Windows層だけを切り替え、接続準備後に英数を送る
 compatible: "zmk,behavior-bt-english"
-include: one_param.yaml
+include: zero_param.yaml
+properties:
+  profile:
+    type: int
+    required: true
+    enum: [0, 1, 2, 3, 4]

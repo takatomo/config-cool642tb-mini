@@ -1,0 +1,23 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/* タップダンス 1：1 回 = A、2 回 = B、長押し = レイヤー 1（&mo 1）。待つ時間 200ms。
+ * レイヤー 0：<&nktd 1 &kp C>、レイヤー 1：<&trans &kp X> */
+/ {
+    behaviors {
+        nktd: nktd {
+            compatible = "nakano,behavior-tap-dance";
+            #binding-cells = <1>;
+            key-press = <&kp>;
+            behaviors = <&mo>;
+        };
+    };
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer { bindings = <&nktd 1 &kp C>; };
+        lower_layer { bindings = <&trans &kp X>; };
+    };
+};
+/* 長押し → レイヤー 1 になり、2 番目のキーは X */
+&kscan { events = <ZMK_MOCK_PRESS(0,0,300) ZMK_MOCK_PRESS(0,1,10) ZMK_MOCK_RELEASE(0,1,10) ZMK_MOCK_RELEASE(0,0,10) ZMK_MOCK_PRESS(0,1,10) ZMK_MOCK_RELEASE(0,1,10)>; };

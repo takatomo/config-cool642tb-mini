@@ -1,6 +1,11 @@
 #include <dt-bindings/zmk/matrix_transform.h>
 #include <physical_layouts.dtsi>
 
+/* NFC用のピン(P0.09 / P0.10)を通常のGPIOとして使う（旧 CONFIG_NFCT_PINS_AS_GPIOS の置き換え） */
+&uicr {
+    nfct-pins-as-gpios;
+};
+
 / {
     chosen {
         zmk,physical-layout = &roba_physical_layout;
@@ -87,6 +92,8 @@
         compatible = "zmk,kscan-gpio-matrix";
         label = "KSCAN";
         diode-direction = "col2row";
+        /* ディープスリープ中もキーの押下で起きられるようにする（設定 pwr.sleep_min） */
+        wakeup-source;
             row-gpios
                 = <&xiao_d 1 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)> 
                 , <&xiao_d 2 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)> 
@@ -110,11 +117,101 @@
     sensors: sensors {
         compatible = "zmk,keymap-sensors";
         sensors = <&left_encoder &right_encoder>;
-        triggers-per-rotation = <10>;
+        /* ホイール（Kailh の密閉型：1 周 24 クリック・12 パルス）は、1 クリックで接点が 2 回変わる。steps = 24 では 1 回が
+         * 15 度なので、30 度ごと（= 12）にすると、1 クリックで必ず 1 回動く。10 だと 36 度ごとで、6 クリックに 1 回抜ける */
+        triggers-per-rotation = <12>;
     };
 
     
 
 
 
+};
+
+/*
+ * 電池残量（左右とも）：本家の vbatt（リチウム電池用の計算式）を止め、
+ * 計算式を設定アプリから選べる自作ドライバ（nakano,battery-voltage-divider）を使う。
+ * 配線の定義（ADCのピン、分圧抵抗、測定用電源ピン）は本家の seeeduino_xiao_ble と同じ。
+ */
+&vbatt {
+    status = "disabled";
+};
+
+/ {
+    chosen {
+        zmk,battery = &vbatt_nakano;
+    };
+
+    vbatt_nakano: vbatt_nakano {
+        compatible = "nakano,battery-voltage-divider";
+        io-channels = <&adc 7>;
+        power-gpios = <&gpio0 14 (GPIO_OPEN_DRAIN | GPIO_ACTIVE_LOW)>;
+        output-ohms = <510000>;
+        full-ohms = <(1000000 + 510000)>;
+    };
+
+    behaviors {
+        /*
+         * マクロ（src/macro_rt.c）。中身は設定アプリの「マクロ」で作り、キーマップでは &nkmacro <番号> で使う。
+         */
+        nkmacro: nkmacro {
+            compatible = "nakano,behavior-macro";
+            #binding-cells = <1>;
+            key-press = <&kp>;
+            none = <&none>;
+            /*
+             * マクロの手順で使える、キー以外の動作。並び順がマクロの中身と一緒に保存されるので、
+             * 並べ替えたり途中に入れたりしない（足すときは最後に足す。15 個まで）。
+             */
+            behaviors = <&mkp &msc &mmv &to &tog &sl &sk &kt &bt &out &caps_word &nkam &nkos>;
+            display-name = "マクロ";
+        };
+
+        /*
+         * タップダンス（src/tap_dance_rt.c）。押した回数・長押しで動作が変わるキー。
+         * 中身は設定アプリの「タップダンス」で決め、キーマップでは &nktd <番号> で使う。
+         * behaviors の並び順は中身と一緒に保存されるので、足すときは最後に足す。
+         */
+        nktd: nktd {
+            compatible = "nakano,behavior-tap-dance";
+            #binding-cells = <1>;
+            key-press = <&kp>;
+            behaviors = <&mo &tog &to &sl &sk &mkp &kt &bt &out &caps_word &nkam &nkos>;
+            display-name = "タップダンス";
+        };
+
+        /*
+         * ジェスチャー（src/gesture_rt.c）。押したままボールを転がした向きで動作が変わるキー。
+         * 中身は設定アプリの「特別なキー」で決め、キーマップでは &nkgs <番号>（1〜4）で使う。
+         */
+        nkgs: nkgs {
+            compatible = "nakano,behavior-gesture";
+            #binding-cells = <1>;
+            display-name = "ジェスチャー";
+        };
+
+        /* オートマウスレイヤーから戻るキー（src/am_exit.c）。&nkam 0 = 戻るだけ、1 = 戻って日本語オフ、2 = 戻って日本語オン */
+        nkam: nkam {
+            compatible = "nakano,behavior-automouse-exit";
+            #binding-cells = <1>;
+            display-name = "マウスから戻る";
+        };
+
+        /* Mac / Windows の切り替え（src/os_mode.c）。&nkos 0 = 切り替え、1 = Windows、2 = Mac */
+        nkos: nkos {
+            compatible = "nakano,behavior-os-mode";
+            #binding-cells = <1>;
+            display-name = "Mac/Windows";
+        };
+
+        /*
+         * 右手から左手へ設定（電池の計算のしかた・起動時の LED）を渡すための内部用の behavior。
+         * キーマップには置かない。左右の間で送れる名前は 8 文字までなので短い名前にしている。
+         */
+        nkcfg: nkcfg {
+            compatible = "nakano,behavior-split-cfg";
+            #binding-cells = <2>;
+            display-name = "nakano 内部用（左右の設定の同期）";
+        };
+    };
 };

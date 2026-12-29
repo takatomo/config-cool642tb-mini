@@ -1,0 +1,205 @@
+DT_COMPAT_NAKANO_BATTERY_VOLTAGE_DIVIDER := nakano,battery-voltage-divider
+
+config NAKANO_BATTERY_VOLTAGE_DIVIDER
+    bool
+    default $(dt_compat_enabled,$(DT_COMPAT_NAKANO_BATTERY_VOLTAGE_DIVIDER))
+    select ADC
+    depends on SENSOR
+    help
+        Battery voltage divider driver with the custom state-of-charge curve
+        used by cool642tb-mini / BobTail / BobTailESC.
+
+DT_COMPAT_NAKANO_WHEEL := nakano,wheel
+
+# ホイールの省電力の読み取り（drivers/sensor/nakano_wheel.c）。左手で使う
+config NAKANO_WHEEL
+    bool
+    default $(dt_compat_enabled,$(DT_COMPAT_NAKANO_WHEEL))
+    depends on SENSOR && GPIO
+
+# 試験用：ホイールの接点と線をまねる（tests/enc/wheel_sim.c）
+config NAKANO_WHEEL_SIM
+    bool "Test only: turn a simulated wheel (tests/enc)"
+    depends on BOARD_NATIVE_SIM
+    select GPIO
+    select SENSOR
+
+if NAKANO_WHEEL_SIM
+
+config NAKANO_WHEEL_SIM_RISE_NS
+    int "How long an open line needs to read as 1 after its pull-up is turned on (ns)"
+    default 800
+    help
+      線の容量 50 pF × 引き上げ 13k で約 0.8 マイクロ秒。100 nF のコンデンサが付いた基板なら約 1,500,000。
+
+config NAKANO_WHEEL_SIM_START
+    int "Contacts closed at start (bit1 = A, bit0 = B)"
+    default 0
+
+config NAKANO_WHEEL_SIM_CLICKS
+    int "Random clicks to turn (0 = the fixed script)"
+    default 0
+
+config NAKANO_WHEEL_SIM_FLICKS
+    int "Random flicks to turn"
+    default 0
+
+config NAKANO_WHEEL_SIM_SEED
+    int "Seed of the random clicks"
+    default 1
+
+config NAKANO_WHEEL_SIM_VERBOSE
+    bool "Print extra numbers"
+
+endif
+
+# 試験用：ホイールを速く回す（tests/enc/spin_sim.c）
+config NAKANO_SPIN_SIM
+    bool "Test only: turn a wheel very fast (tests/enc)"
+    depends on BOARD_NATIVE_SIM
+    select SENSOR
+
+# キー入力まわり（設定値・JIS変換・コンボ・エンコーダー・トラックボール）。Bluetooth には依存しない
+# 電池の減り方の記録（batlog.c）
+config NAKANO_BATLOG
+    bool "Record how the batteries drain, to predict the remaining days"
+    default y
+    depends on NAKANO_BATTERY_VOLTAGE_DIVIDER && ZMK_SPLIT_BLE && ZMK_KEYMAP_SENSORS && SETTINGS
+
+config NAKANO_BATLOG_TICK_SEC
+    int "Length of one minute (s). Shorter only for tests"
+    default 60
+    depends on NAKANO_BATLOG
+
+config NAKANO_SETTINGS
+    bool "nakano runtime settings (combos, JIS conversion, encoder, trackball)"
+    default y if !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+    select RING_BUFFER
+
+if NAKANO_SETTINGS
+
+# 実行中に時間を変えられる hold-tap（hold_tap_rt.c）。ZMK 本体の同名の設定と同じ意味・既定値
+config NAKANO_HOLD_TAP_MAX_HELD
+    int "Hold-tap: max simultaneously held"
+    default 10
+    depends on NAKANO_SETTINGS
+
+config NAKANO_HOLD_TAP_MAX_CAPTURED_EVENTS
+    int "Hold-tap: max captured events while undecided"
+    default 40
+    depends on NAKANO_SETTINGS
+
+config NAKANO_HOLD_TAP_TEST_TERM_MS
+    int "Test only: override all hold-tap terms at boot"
+    default 0
+    depends on NAKANO_SETTINGS
+    help
+      試験用（tests/hold-tap-runtime）。0 以外なら、起動時にすべての hold-tap の長押し時間を
+      この値に変える（設定アプリから変えたときと同じ関数を通す）。普段は 0 のまま。
+
+# 設定アプリで中身を書き換えられるマクロ（macro_rt.c）
+config NAKANO_MACRO_SLOTS
+    int "Number of macros"
+    default 8
+    range 1 16
+
+config NAKANO_MACRO_STEPS
+    int "Max steps per macro"
+    default 32
+    range 4 64
+    help
+      1 手順で behavior の順番待ち（CONFIG_ZMK_BEHAVIORS_QUEUE_SIZE）を最大 2 つ使うので、
+      順番待ちの大きさは手順の上限の 2 倍より大きくしておく。
+
+config NAKANO_MACRO_TEST_PRELOAD
+    bool "Test only: preload macro 1 at boot"
+    default n
+
+config NAKANO_MACRO_TEST_STEPS
+    string "Test only: steps of the preloaded macro 1 (comma separated <type>:<hex value>)"
+    default "4:14,1:70004,4:32,2:700e1,1:70005,3:700e1"
+    depends on NAKANO_MACRO_TEST_PRELOAD
+    help
+      試験用（tests/macro）。既定は「20ms 待つ、A をタップ、50ms 待つ、Shift を押したまま、B をタップ、Shift を離す」。
+
+config NAKANO_TD_TEST_SLOT1
+    string "Test only: tap dance 1 at boot (comma separated: <time ms>,<1 tap>,<2 taps>,<3 taps>,<hold>)"
+    default ""
+    help
+      試験用（tests/tap-dance）。td set の引数と同じ（空白の代わりにカンマ）。空なら何もしない。
+
+config NAKANO_KO_TEST_RULE
+    string "Test only: key override 0 at boot (comma separated: <key hex>,<mods hex>,<replacement hex>)"
+    default ""
+    help
+      試験用（tests/key-override）。ko set の引数と同じ（番号を除き、空白の代わりにカンマ）。空なら何もしない。
+
+config NAKANO_TEST_CMDS
+    string "Test only: commands run at boot (/ between commands, , between words)"
+    default ""
+    help
+      試験用（tests/ball など）。例："set,tb.am_layer,1/bm,set,0,1"。空なら何もしない。
+
+config NAKANO_HOST_JIS_DEFAULT
+    int "Default for host.jis (0 = US host, 1 = JIS host)"
+    default 0
+
+endif
+
+# 設定アプリとの窓口（USB / Bluetooth の HID）と、Bluetooth の送信出力
+config NAKANO_CONFIG
+    bool "nakano settings channel (WebHID) and Bluetooth TX power"
+    default y if ZMK_BLE && ZMK_SPLIT_ROLE_CENTRAL
+    depends on NAKANO_SETTINGS && ZMK_BLE && BT_HCI_VS && BT_LL_SW_SPLIT
+    select BT_CTLR_TX_PWR_DYNAMIC_CONTROL
+
+if NAKANO_CONFIG
+
+config NAKANO_CONFIG_HID_USB
+    bool "Settings HID interface over USB (needs USB_HID_DEVICE_COUNT >= 2)"
+    default y if ZMK_USB && USB_HID_DEVICE_COUNT >= 2
+    depends on ZMK_USB && USB_DEVICE_HID
+
+config NAKANO_CONFIG_HID_BLE
+    bool "Settings HID service over Bluetooth"
+    default y
+
+# ZMK Studio（キーマップの編集）の通信を設定用 HID に通す（studio_tunnel.c）
+config NAKANO_STUDIO_TUNNEL
+    bool "Carry ZMK Studio RPC over the settings HID"
+    default y
+    depends on ZMK_STUDIO_RPC && (NAKANO_CONFIG_HID_USB || NAKANO_CONFIG_HID_BLE)
+
+config NAKANO_STUDIO_TUNNEL_PRIORITY
+    int "Studio tunnel work queue priority"
+    default 5
+    depends on NAKANO_STUDIO_TUNNEL
+
+# 休んでいる間だけ、左右の通信を減らす（link_rest.c）
+config NAKANO_LINK_REST
+    bool "Slow down the link between the halves while nothing is touched (src/link_rest.c)"
+    default y
+    depends on ZMK_SPLIT_BLE && ZMK_SPLIT_ROLE_CENTRAL && NAKANO_CONFIG && INPUT
+
+config NAKANO_LINK_REST_SEC
+    int "Default time without any input before the link is slowed down (s, setting pwr.link_rest_s)"
+    default 10
+    range 5 600
+    depends on NAKANO_LINK_REST
+
+# 操作しないときのディープスリープ（power.c）
+config NAKANO_SLEEP
+    bool "Deep sleep after a configurable idle time"
+    default y
+    depends on HAS_POWEROFF
+    select POWEROFF
+    select ZMK_PM_DEVICE_SUSPEND_RESUME
+
+endif
+
+config NAKANO_LEFT_USB_RESET
+    bool "Peripheral: accept a pairing reset command over USB (virtual serial)"
+    default y if ZMK_SPLIT && !ZMK_SPLIT_ROLE_CENTRAL && USB_CDC_ACM
+    help
+      左手（ペリフェラル）を USB でつないだときだけ、仮想シリアルで「右手の記録を消して再起動」を受け付ける。
+      設定アプリの「左右のつながりを直す」で使う。

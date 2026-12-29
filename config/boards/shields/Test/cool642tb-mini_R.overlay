@@ -1,8 +1,5 @@
 #include "cool642tb-mini.dtsi"
 
-#define LAYER_MOUSE_BASE 5
-#define LAYER_SCROLL 5
-
 &default_transform {
     col-offset = <6>;
 };
@@ -18,10 +15,16 @@
 };
 
 / {
+    /* トラックボールの速さ・加速・スクロールの向き（設定アプリで変更。src/tb_settings.c） */
+    nakano_tb_ip: nakano_tb_ip {
+        compatible = "nakano,input-processor-runtime";
+        #input-processor-cells = <0>;
+    };
+
     trackball_listener {
         compatible = "zmk,input-listener";
         device = <&trackball>;
-
+        input-processors = <&nakano_tb_ip>;
     };
 };
 
@@ -56,11 +59,12 @@
 
     trackball: trackball@0 {
         status = "okay";
-        compatible = "pixart,pmw3610";
+        compatible = "nakano,pmw3610";
         reg = <0>;
         spi-max-frequency = <2000000>;
         irq-gpios = <&gpio0 2 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
-        // automouse-layer = <LAYER_MOUSE_BASE>;
-        scroll-layers = <LAYER_SCROLL>;
+        /* オートマウスレイヤーとスクロールのレイヤーの初期値（TailTune のトラックボールのタブで変えられる） */
+        automouse-layer = <0>; /* 第4層はカーソル操作専用 */
+        scroll-layers = <5>;
     };
 };

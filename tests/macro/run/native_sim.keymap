@@ -1,0 +1,33 @@
+#include <dt-bindings/zmk/keys.h>
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/* マクロ1（試験用に起動時に入れた中身）：20ms 待つ → A をタップ → 50ms 待つ →
+ * Shift を押したまま → B をタップ → Shift を離す。
+ * マクロのキーを押して離したあと、普通のキー（C）を押す */
+/ {
+    behaviors {
+        nkmacro: nkmacro {
+            compatible = "nakano,behavior-macro";
+            #binding-cells = <1>;
+            key-press = <&kp>;
+            none = <&none>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+        default_layer {
+            bindings = <&nkmacro 1 &kp C>;
+        };
+    };
+};
+
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,0,10)
+        ZMK_MOCK_RELEASE(0,0,500)
+        ZMK_MOCK_PRESS(0,1,10)
+        ZMK_MOCK_RELEASE(0,1,10)
+    >;
+};

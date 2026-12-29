@@ -11,6 +11,8 @@
             ;
 };
 
+/* ホイールは、止まっている間に電気を流し続けない読み方にする（drivers/sensor/nakano_wheel.c） */
 &left_encoder {
+    compatible = "nakano,wheel";
     status = "okay";
 };
