@@ -2,9 +2,14 @@
 
 [作者の第18版](https://github.com/na-ka-no/BobTail-Firmware/tree/30eba5e79ff219ccda36c603e12ccf0f510666ad) に [旧個人版](https://github.com/takatomo/config-cool642tb-mini/tree/e22b79f45b73f15af05023dd48af4710bc5bd69f) の入力操作を移植しました。再配布用の標準ファームと区別してください。
 
+## ブランチの使い分け
+
+- [`takatomo`](https://github.com/takatomo/config-cool642tb-mini/tree/takatomo) で個人用のファームウェアと[キーマップ](config/cool642tb-mini.keymap)を編集し、同じブランチへプッシュします。BobTail Firmware の更新もここで確認します。
+- [`main`](https://github.com/takatomo/config-cool642tb-mini/tree/main) は[フォーク元の main](https://github.com/na-ka-no/config-cool642tb-mini/tree/main) に合わせます。こちらの `firmware/` は従来の標準版です。個人用の更新には使いません。
+
 ## 個人版の入手方法
 
-[GitHub Actions の main のビルド](https://github.com/takatomo/config-cool642tb-mini/actions/workflows/build.yml?query=branch%3Amain) で成功した実行を開き、Artifacts から必要なものをダウンロードします。
+[GitHub Actions の takatomo のビルド](https://github.com/takatomo/config-cool642tb-mini/actions/workflows/build.yml?query=branch%3Atakatomo) で成功した実行を開き、Artifacts から必要なものをダウンロードします。
 
 - **TailTune** に、同じビルドのファームとキーマップを収録しています。展開して `TailTune.html` を開きます。
 - **firmware** に、右手用 `keyboard_R.uf2`、左手用 `keyboard_L.uf2`、初期化専用 `settings_reset.uf2` を収録しています。右手だけの通常更新には `keyboard_R.uf2` だけを使います。初期化すると配列やペアリングが消えます。
