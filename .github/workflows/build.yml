@@ -29,12 +29,11 @@ jobs:
           name: TailTune
           path: TailTune.html
 
-  # main に push したとき、設定アプリを GitHub Pages で公開する
-  # （https://na-ka-no.github.io/BobTail-Firmware/）。
-  # 先にリポジトリの Settings → Pages → Source を「GitHub Actions」にしておく。
+  # GitHub Pages が有効な場合だけ main の設定アプリを公開する。
+  # 公開する場合は Settings → Pages → Source で「GitHub Actions」を選ぶ。
   pages:
     needs: settings-app
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages == true
     runs-on: ubuntu-latest
     permissions:
       pages: write

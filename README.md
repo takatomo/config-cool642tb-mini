@@ -2,6 +2,15 @@
 
 [作者の第18版](https://github.com/na-ka-no/BobTail-Firmware/tree/30eba5e79ff219ccda36c603e12ccf0f510666ad) に [旧個人版](https://github.com/takatomo/config-cool642tb-mini/tree/e22b79f45b73f15af05023dd48af4710bc5bd69f) の入力操作を移植しました。再配布用の標準ファームと区別してください。
 
+## 個人版の入手方法
+
+[GitHub Actions の main のビルド](https://github.com/takatomo/config-cool642tb-mini/actions/workflows/build.yml?query=branch%3Amain) で成功した実行を開き、Artifacts から必要なものをダウンロードします。
+
+- **TailTune** に、同じビルドのファームとキーマップを収録しています。展開して `TailTune.html` を開きます。
+- **firmware** に、右手用 `keyboard_R.uf2`、左手用 `keyboard_L.uf2`、初期化専用 `settings_reset.uf2` を収録しています。右手だけの通常更新には `keyboard_R.uf2` だけを使います。初期化すると配列やペアリングが消えます。
+
+TailTune に「右手修正候補」と表示されるのは、[実機に適用した版](https://github.com/takatomo/config-cool642tb-mini/commit/f498ccc475e48aee140ce86ac2ff4b3180b96215) の画面表記です。GitHub Pages が無効でもビルドと成果物の作成は実行されます。
+
 ## 使い方
 
 - 右手の名前は `cool642tb-BT18`、左手は `cool642tb-BT18-L`。個人用の `TailTune.html` を Chrome で開き、右手を USB で接続して設定します。キーとポインターは USB と Bluetooth で使えます。設定変更は USB に限定しています。USB ログは出力しません。設定変更には信頼できる PC を使ってください。
